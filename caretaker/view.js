@@ -1,3 +1,5 @@
+import {viewerCard,parcelTaps} from './parcel-view.js';
+import {playLabel} from './play.mjs';
 import {gestures} from './camera.js';
 import {T,V,pi,group,box,cyl,bar,ball,ring,mark,point,aura,batch,rooms,chrome,white,dark} from '../src/kit.js';
 import {floor,room,garden,grow,trainer,island,closet,tuft} from '../src/world.js';
@@ -120,7 +122,9 @@ export function view(motion,sound){
   grid.material.opacity=.19;grid.material.transparent=true;grid.material.depthWrite=false;grid.position.y=-1.84;scene.add(grid);
   aura(scene,0,-1.73,0,39,31,'#031024',.95);aura(scene,-.4,-1.71,0,34,29,'#1c84ac',.23);aura(scene,1,-1.63,1,31,27,'#000000',.95);
   const pads=studio(scene),bot=rover(scene);bot.scale.setScalar(1.05);bot.position.set(-6,.32,5);
-  const equipment=warehouseScene(scene,bot),assemble=workshop(scene,bot,pads);
+  const parcels=[],inspect=viewerCard();
+  const equipment=warehouseScene(scene,bot,parcels),assemble=workshop(scene,bot,pads);
+  parcelTaps(canvas,parcels,()=>({camera,rect:canvas.getBoundingClientRect()}),parcel=>inspect(parcel));
   bot.traverse(o=>{o.castShadow=false});
   point(bot,0,.52,0,'#35efb9',2.3,2.25);
   const alert=point(scene,6.5,2.9,-4.8,'#ff642c',0,6);
@@ -152,7 +156,7 @@ export function view(motion,sound){
       renderer.setSize(w,h,false);first=true;
     }
     const mobile=w<=760,top=mobile?65:92,dock=$('dock');
-    const bottomBar=mobile&&!dock.hidden?dock:!$('fix').hidden?$('fix'):$('clock');
+    const bottomBar=mobile&&!$('introTour').hidden?$('introTour'):mobile&&!dock.hidden?dock:!$('fix').hidden?$('fix'):$('clock');
     const bottom=h-bottomBar.getBoundingClientRect().top+10;
     const span=mobile||dock.hidden?w:dock.getBoundingClientRect().left-14;
     const vertical=Math.max(100,h-top-bottom),focus=mode!==0,follow=mode===-1;
@@ -192,7 +196,8 @@ export function view(motion,sound){
       target.set(p.x+(twin?-offset:offset),1,p.z+backshift-.45);
       if(q){
         const read=vals=>vals.map((v,i)=>'XYZ'[i]+' '+v.toFixed(1)).join('   ');
-        const line=truck.walk?.rate===0?'Waiting for the inspector':truck.walk?.rate<1?'Slowing for the crossing':'JEPA    '+read(q.predicted)+' cm'+(q.actual?'\nActual  '+read(q.actual)+' cm':'')+
+        const status=truck.play&&playLabel(truck.play);
+        const line=truck.play?.recovery?status:truck.walk?.reason==='ball'?'Braking for the ball':status?status:truck.walk?.rate===0?'Waiting for the inspector':truck.walk?.rate<1?'Slowing for the crossing':'JEPA    '+read(q.predicted)+' cm'+(q.actual?'\nActual  '+read(q.actual)+' cm':'')+
           (truck.phase==='impact'?'\nImpact · cooling '+Math.ceil(truck.remaining)+'s':q.actual?'\nError '+q.error.toFixed(1)+' cm':'');
         if(meter.textContent!==line)meter.textContent=line;
       }
@@ -260,7 +265,7 @@ export function view(motion,sound){
         ty=Math.max(top+25,rect.top-31);
       toggle.style.left=tx+'px';toggle.style.top=ty+'px';
     }
-    const [sx,sy]=coords(V(-offset,4.3,-26.42+backshift)),pin=$('simPin');
+    const [sx,sy]=coords(V(-offset,5.82,-26.42+backshift)),pin=$('simPin');
     pin.hidden=sx<44||sx>span-44||sy<top-25||sy>h-bottom-2||(!dock.hidden&&mobile);
     if(!pin.hidden){
       pin.style.left=sx+'px';pin.style.top=Math.max(top+16,sy-13)+'px';

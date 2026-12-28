@@ -3,7 +3,8 @@
 import {clamp,tile,distance,walls as wallTiles,rack} from './arena.mjs';
 import {forecast} from './flight.mjs';
 import {predictWalk} from './walker-model.mjs';
-import {dispatchCargo} from './cargo.mjs';
+import {dispatchCargo,reach} from './cargo.mjs';
+import {slotAt} from './slots.mjs';
 import {odometer} from './instruments.mjs';
 
 const error=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
@@ -21,6 +22,12 @@ function updateMap(view,memory){
       memory.stations[i]={...p,i,yaw:q?Math.atan2(p.z-q.z,q.x-p.x):0,deck:q?p.y-2.84:.62};
     }
     const r=memory.stations[i];
+    if(i>4&&r)for(let k=0;k<6;k++){
+      const j=(i-5)*6+k,s=points['slot'+j],prior=memory.slots[j];
+      if(s)memory.slots[j]={...slotAt(r,k),i:5+j,bay:i-5,full:s.full,space:s.space,
+        height:s.height,scan:s.scan??(s.full===prior?.full?prior?.scan:null),age:0};
+      else if(prior)prior.age++;
+    }
     if(r)fixed.push(i===4?tile(r.x,r.z,1.52,1.57,r.yaw,r.y):rack(r.x,r.z,r.yaw,r.deck));
   }
   for(let i=0;i<7;i++){
@@ -28,11 +35,13 @@ function updateMap(view,memory){
     if(c){
       const yaw=e?Math.atan2(c.z-e.z,e.x-c.x):old?.yaw??0;
       const moving=old&&old.age===0&&distance(c,old)>.012&&distance(c,old)<.54;
-      memory.boxes[i]={...c,i,age:0,yaw,vx:moving?(c.x-old.x)*10:0,vz:moving?(c.z-old.z)*10:0};
+      const scan=c.scan??memory.codes.get(c.track);
+      if(c.scan&&c.track!=null)memory.codes.set(c.track,c.scan);
+      memory.boxes[i]={...c,scan,i,age:0,yaw,vx:moving?(c.x-old.x)*10:0,vz:moving?(c.z-old.z)*10:0};
     }else if(old){old.age++;old.vx=old.vz=0}
     const o=memory.boxes[i];if(o&&o.age<30)boxes.push(o);
   }
-  return {fixed,boxes,edge,high,low,belt:memory.stations[4],racks:memory.stations.slice(5).filter(Boolean)};
+  return {fixed,boxes,edge,high,low,belt:memory.stations[4],racks:memory.stations.slice(5).filter(Boolean),slots:memory.slots.filter(Boolean)};
 }
 // Search a small visibility graph of offset points around the sensed crates.
 // Each edge must leave space for the truck. Use an alternative lane when a
@@ -71,10 +80,10 @@ function plan(p,goal,map,still){
   const route=[];for(let i=1;i;i=back[i])route.unshift(points[i]);return route;
 }
 export function driver(){
-  const read=odometer(),memory={edge:5,low:-22,high:-16,boxes:[],stations:[]};
-  let history=[],helmets=[],tick=0,blind=0,loss=0,stops=0,lastReason='',checks=0;
+  const read=odometer(),memory={edge:5,low:-22,high:-16,boxes:[],stations:[],slots:[],codes:new Map()};
+  let history=[],helmets=new Map(),tick=0,blind=0,loss=0,stops=0,lastReason='',checks=0;
   const scores=[],queue=[],job=dispatchCargo(plan);
-  let anchor,stuck=0,retreat=0,lastCommand=false;
+  let anchor,previousLeg=0,stuck=0,retreat=0,lastCommand=false;
   return packet=>{
     if(packet.forks.load==='return'&&memory.lastLoad!=='return')memory.boxes=[];
     memory.lastLoad=packet.forks.load;
@@ -82,8 +91,15 @@ export function driver(){
     tick++;blind=w?0:blind+1;loss=b?0:loss+1;
     if(b&&history.length&&error(b,history.at(-1))>1.42){history=[];queue.length=0}
     history=b?[...history.slice(-2),b]:[];
-    helmets=w?[...helmets.slice(-4),w]:[];
-    const human=helmets.length===5?predictWalk(helmets[0],helmets[2],w):[];
+    const tracks={};
+    for(let i=0;i<5;i++){
+      const point=points['helmet'+(i||'')];
+      if(!point){helmets.delete(i);continue}
+      const h=[...(helmets.get(i)??[]).slice(-4),point];
+      helmets.set(i,h);
+      tracks[i]={point,path:h.length===5?predictWalk(h[0],h[2],point):[]};
+    }
+    const human=tracks[0]?.path??[];
     const measured=history.length===3;
     const path=measured?forecast(history,map):[],base=measured?forecast(history,map,true):[];
     const speed=measured?error(history[2],history[1])*10:0;
@@ -107,25 +123,39 @@ export function driver(){
     if(!anchor||!lastCommand||distance(anchor,ego)>.09||Math.abs(anchor.yaw-ego.yaw)>.1){
       anchor=ego;stuck=0;
     }else if(++stuck>=8){retreat=12;stuck=0}
-    const task=job(view,packet.forks,map,settled?b:null,retreat);
+    // Keep measuring motion while the mast completes a recovery cycle.
+    // A stopped truck is expected here, so leave the current job intact.
+    const task=packet.forks.recovering?
+      {mode:'recover',leg:previousLeg,reason:'Recovering load',phase:'carry',turn:0,speed:0,route:[],height:packet.forks.height}:
+      job(view,packet.forks,map,settled?b:null,retreat);
     const {route,turn,leg}=task,rev=task.reverse?-1:1;
+    previousLeg=leg;
     const heading=ego.yaw+turn;
     let drive=task.speed,reason=task.reason,conflict=null;
     const ahead=t=>({x:ego.x+Math.sin(heading)*rev*drive*t,z:ego.z+Math.cos(heading)*rev*drive*t});
     const overlap=(p,t,margin)=>distance(ahead(t),p)<margin;
     // A crossing ahead matters, a person walking away behind the truck does not.
     const along=p=>rev*((p.x-ego.x)*Math.sin(heading)+(p.z-ego.z)*Math.cos(heading));
-    if(drive&&w&&(along(w)>0&&distance(ego,w)<(rev>0?2.23:1.66)||
-        human.some(q=>along(q)>0&&overlap(q,q.lead,rev>0?1.93:1.55)))){
+    if(drive&&Object.values(tracks).some(({point,path})=>
+        along(point)>0&&distance(ego,point)<(rev>0?2.23:1.66)||
+        path.some(q=>along(q)>0&&overlap(q,q.lead,rev>0?1.93:1.55)))){
+
       drive=0;reason='Yielding to inspector';
     }else if(drive&&b&&!settled){
-      conflict=path.find(o=>o.y<2.3&&along(o)>-.25&&overlap(o,o.lead,1.57));
+      // A high kick can cross the carried load well ahead of the chassis.
+      // Compare continuing with braking at the observed fork height.
+      const cargoRisk=packet.forks.load&&path.find(o=>{
+        if(o.y+.31<packet.forks.height||o.y>packet.forks.height+.31+(packet.forks.parcel?.height??.70))return false;
+        const p=ahead(o.lead),dx=o.x-reach*Math.sin(heading),dz=o.z-reach*Math.cos(heading);
+        return Math.hypot(dx-p.x,dz-p.z)<.99&&Math.hypot(dx-ego.x,dz-ego.z)>1;
+      });
+      conflict=cargoRisk||path.find(o=>o.y<2.3&&along(o)>-.25&&overlap(o,o.lead,1.57));
       if(along(b)>0&&distance(b,ego)<1.66&&b.y<2.3||conflict){
         drive=conflict?.lead>1.3?Math.min(drive,.78):0;
-        reason=drive?'Slowing for ball':'Braking for ball';
+        reason=cargoRisk?'Protecting the load':drive?'Slowing for ball':'Braking for ball';
       }
     }
-    if(!w)drive=Math.min(.81,drive);
+    if(!Object.keys(tracks).length)drive=Math.min(.81,drive);
     if(!b)drive=Math.min(1.44,drive);
     // A close return from the selected dock or target carton is expected
     // during insertion. The independent worker and obstacle guards stay on.
@@ -141,6 +171,6 @@ export function driver(){
     if(!drive&&reason!==lastReason&&reason!=='Turning')stops++;
     lastReason=reason;
     return {task,drive:drive*rev,turn,reason,path,base,history,route,view,checks,
-      map,stops,scores,human,conflict,settled,speed,leg,loss,blind};
+      map,stops,scores,human,tracks,conflict,settled,speed,leg,loss,blind};
   };
 }

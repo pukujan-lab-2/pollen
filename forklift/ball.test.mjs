@@ -150,7 +150,7 @@ test('a seeded delivery senses kicks, brakes and scores only after a later obser
   assert.equal(g.edit([{x:f.pose.x,z:f.pose.z,yaw:0}]),false);
   assert.equal(g.edit([{x:0,z:-40,yaw:0}]),false);
   const guard=ballGame(l,938000);
-  assert.ok(guard.drop({x:3,z:-17.8},{x:-2,z:0}));
+  assert.ok(guard.drop({x:1,z:-15.5},{x:-2,z:0}));
   for(let i=0;i<16;i++){
     const q=guard.step(.1).signal;
     if(q.conflict&&Math.abs(q.drive)<1)conflict=true;
@@ -159,9 +159,10 @@ test('a seeded delivery senses kicks, brakes and scores only after a later obser
 });
 
 test('an impassable row stops the forklift and removing it permits a new route',()=>{
-  const g=ballGame(layout,938001);
+  const g=ballGame(layout,938000);
   assert.ok(g.hold({x:-6.55,z:-12.4}));
-  assert.ok(g.edit(barrier()));
+  assert.equal(g.edit(barrier()),false); // A worker occupies the center row.
+  assert.ok(g.edit(barrier(-18.6)));
   for(let i=0;i<20;i++)g.step(.1);
   assert.equal(g.frame().signal.reason,'Aisle blocked');
   assert.equal(g.frame().pose.speed,0);
@@ -188,7 +189,7 @@ test('the last drag direction sets the throw, with a brief grace period and a st
 });
 
 test('an inspector steps toward a nearby drop, kicks at foot height and resumes patrol',()=>{
-  const g=ballGame(layout,938000);
+  const g=ballGame({...layout,crew:1},938000);
   assert.ok(g.edit([]));
   const w=g.frame().pose.walk.worker,origin={...w},nearby={x:w.x+2.2,z:w.z};
   assert.ok(g.drop(nearby));
@@ -202,7 +203,8 @@ test('an inspector steps toward a nearby drop, kicks at foot height and resumes 
   assert.ok(f.ball.y<.75);
   assert.ok(Math.hypot(f.ball.vx,f.ball.vz)>3);
   g.hold(nearby);
-  for(let i=0;i<18;i++)assert.equal(g.step(.1).pose.walk.worker.intercept,false);
+  for(let i=0;i<24;i++)assert.equal(g.step(.1).pose.walk.worker.intercept,false);
+  assert.ok(w.travel>2);
   assert.ok(distance(w,nearby)>.96);
 });
 
@@ -213,7 +215,8 @@ test('supply goes to the belt before a loose carton fills the exact vacancy',()=
     f=g.step(.1);
     const {load,shelves}=f.pose;
     if(load?.kind==='supply'){
-      slot=load.bay;
+      slot=load.slot;
+      assert.equal(Math.floor(slot/6),load.bay);
       assert.equal(shelves[slot],null);
     }
     if(load?.kind==='return'){
@@ -243,4 +246,121 @@ test('moving the selected carton before insertion cancels the stale pickup',()=>
   assert.ok(g.edit(f.boxes.map((b,i)=>i===t.i?{...b,x:-5,z:-22.9}:b)));
   for(let i=0;i<12;i++)assert.equal(g.step(.1).picked,0);
   assert.equal(g.frame().boxes.length,3);
+});
+
+import {slotAt,stock,loose,opening,side,tagCartons} from '../caretaker/slots.mjs';
+import {parcelURL,parseParcel} from '../caretaker/qr.mjs';
+import {estimateFit,chooseLift,minClearance} from '../caretaker/fit.mjs';
+import {cargoHit,workers} from '../caretaker/play.mjs';
+import {deliveryPilot,handoff,parked} from '../caretaker/match.mjs';
+import {lock} from '../caretaker/dispatch.mjs';
+import {liftPose,timing} from '../caretaker/fulfillment.mjs';
+
+test('only a visible QR on the printed face identifies a carton, even after a viewer opens the link',()=>{
+  const parcel=loose(layout.epoch,0),box={x:0,z:-19,yaw:0,track:11,parcel};
+  const read=(b,people=[])=>sense(room,bot,[{...box,...b}],people).tags.find(t=>t.id==='crate0')?.scan;
+  const url=parcelURL(parcel);
+  assert.equal(parseParcel(url.replace('pollen.','unrelated.')),null);
+  assert.equal(parseParcel(url+'?other'),null);
+  assert.deepEqual(parseParcel(url),parcel);
+  assert.equal(read({yaw:Math.PI}),undefined);
+  assert.equal(read({yaw:1.3}),undefined);
+  assert.equal(read({rollX:Math.PI/2}),undefined);
+  assert.equal(read({z:-23}),undefined);
+  assert.equal(read({},[{x:0,z:-17,yaw:0}]),undefined);
+  assert.deepEqual(read({}),parcel);
+  assert.equal(read({yaw:Math.PI}),undefined);
+  const watch=driver();
+  const packet=b=>sense(room,bot,[{...box,...b}],[]);
+  assert.deepEqual(watch(packet({})).map.boxes[0].scan,parcel);
+  assert.deepEqual(watch(packet({yaw:Math.PI})).map.boxes[0].scan,parcel);
+  assert.ok(!watch(packet({yaw:Math.PI,track:12})).map.boxes[0].scan);
+  assert.equal(new Set(tagCartons(3,[{parcel},{},{}]).map(v=>v.parcel.id)).size,3);
+});
+
+test('slot scanners read both rows, detect a vacancy and never report a phantom QR',()=>{
+  const contents=Array.from({length:24},(_,i)=>stock(layout.epoch,Math.floor(i/6),i%6));
+  for(let j=0;j<24;j++){
+    const p=slotAt(room.fixed[5+Math.floor(j/6)],j%6);
+    const truck={...bot,shelves:contents,h:p.deck,yaw:p.yaw+Math.PI,
+      x:p.x+1.64*Math.sin(p.yaw),z:p.z+1.64*Math.cos(p.yaw)};
+    const read=()=>sense(room,truck,[],[]).tags.find(q=>q.id==='slot'+j);
+    const a=read();
+    assert.equal(a.full,true);assert.equal(a.scan.id,j);
+    assert.ok(Math.abs(a.space+contents[j].height-opening)<.001);
+    const prior=contents[j];contents[j]=null;
+    assert.equal(read().full,false);assert.ok(!read().scan);
+    contents[j]=prior;
+  }
+});
+
+test('lift predictor matches training and never lifts the six stocked heights through a beam',()=>{
+  const {inputs,expected}=JSON.parse(readFileSync(new URL('./fit-parity.json',import.meta.url)));
+  estimateFit(inputs.slice(0,4))(inputs.slice(8)).forEach((v,i)=>assert.ok(Math.abs(v-expected[i])<.001));
+  const levels=new Set();
+  for(let i=0;i<6;i++){
+    const {height}=stock(0,0,i),q=chooseLift(height);
+    assert.ok(q.cm>=minClearance);
+    assert.ok(height+q.lift+.03<opening);
+    levels.add(q.lift);
+  }
+  assert.ok(levels.size>=3);
+  assert.equal(chooseLift(1.18),null);
+  assert.ok(chooseLift(1.07).lift<chooseLift(.54).lift);
+});
+
+test('a shared delivery lifts in place and clears each shelf cell before turning',()=>{
+  const cells=new Set(),heights=new Set();
+  for(let i=0;i<36;i++){
+    const layout=shiftFor(6100000+i);
+    const trial={...lock(layout,'A'),actual:[0,0,0],lane:1.1,motor:{speed:2},outcome:'aligned'};
+    const lift={trial,bay:'A',started:0},end=timing(lift).end;
+    const slot=slotAt(boundaries(layout).fixed[5],trial.slot);
+    assert.ok(Math.abs(slot.deck-trial.height/100)<1e-6);
+    cells.add(trial.slot);heights.add(trial.parcel.height);
+    let samples=0;
+    for(let t=0;t<end;t+=.04){
+      const p=liftPose(lift,t);
+      if(!['lift','carry'].includes(p.phase))continue;
+      const [x,h,z]=p.cargo;
+      const gap=(x-slot.x)*Math.sin(slot.yaw)+(z-slot.z)*Math.cos(slot.yaw);
+      if(gap>1.02)continue;
+      assert.ok(Math.abs((x-slot.x)*Math.cos(slot.yaw)-(z-slot.z)*Math.sin(slot.yaw))<.002);
+      assert.ok(h>=slot.deck-.001&&h+trial.parcel.height<=slot.deck+opening-.03);
+      samples++;
+    }
+    assert.ok(samples>20);
+  }
+  assert.equal(cells.size,6);assert.equal(heights.size,6);
+});
+
+test('a shot must strike the actual load to spill it and a rolling ball passes underneath',()=>{
+  const load={x:0,z:0,y:.81,yaw:0,height:side,vx:1};
+  const hit=(y,vx)=>cargoHit({x:.6,z:0,y,vx,vy:0,vz:0},load);
+  assert.equal(hit(radius,-9),0);
+  assert.equal(hit(2,-9),0);
+  assert.equal(hit(1,5),0);
+  assert.ok(hit(1,-1)<3.65);
+  assert.ok(hit(1,-4)>3.65);
+});
+
+test('the crew and ball resume at the same positions across a live handoff',()=>{
+  const layout={...shiftFor(6001991),since:0};
+  const p=deliveryPilot(layout,4);
+  assert.equal(workers(p.field.play).length,5);
+  const anchor=handoff(p,4);
+  const resume=parked(layout,7,anchor),continuous=parked({...layout},7);
+  assert.deepEqual(resume.play.ball,continuous.play.ball);
+  assert.deepEqual(workers(resume.play),workers(continuous.play));
+  assert.equal(parked(layout,7,anchor).play.age,continuous.play.age);
+});
+
+test('the private floor rotates automatically at one minute without revealing grip to the driver',()=>{
+  const game=ballGame(layout,938000);
+  const first=game.frame();
+  assert.equal(first.pose.walk.people.length,4);
+  for(let i=0;i<599;i++)game.step(.1);
+  assert.equal(game.frame().grip,first.grip);
+  assert.notEqual(game.step(.1).grip,first.grip);
+  assert.ok(!('grip' in game.frame().signal.view));
 });

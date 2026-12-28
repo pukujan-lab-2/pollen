@@ -1,14 +1,17 @@
+import {chooseLift} from './fit.mjs';
+import {dispatchSlot,level,stock,slotAt,opening} from './slots.mjs';
 import {rank,modelVersion} from './forecaster.mjs';
 import {observe} from './optics.mjs';
 import {approach,layoutFor,advance,verdict,shiftFor,layoutPeriod} from './dynamics.mjs';
 import {bays} from './fulfillment.mjs';
 
-export function syncLayout(s,ms){
+export function syncLayout(s,ms,generate=shiftFor){
   if(s.lift||s.job?.type==='dispatch')return;
   const epoch=Math.floor(ms/layoutPeriod);
   if(s.layout?.epoch!==epoch||!s.layout.debris){
     s.patrolAnchor=null;
-    s.layout={...shiftFor(epoch),changed:ms,since:s.now};
+    s.playAnchor=null;
+    s.layout={...generate(epoch),changed:ms,since:s.now};
   }
   s.layout.since??=s.now;
 }
@@ -31,8 +34,13 @@ export function lock(layout,bay,attempt=0,choice){
 }
 function setting(layout,bay,attempt,sim,pick){
   const angle=layout.angle?.['ABCD'.indexOf(bay)]??0;
-  return {model:modelVersion,epoch:layout.epoch,attempt,angle,rackX:layout.rackX?.['ABCD'.indexOf(bay)],sim,id:pick.id,action:pick.action,
-    predicted:pick.predicted,height:layout.height['ABCD'.indexOf(bay)],width:layout.width};
+  const index='ABCD'.indexOf(bay),slot=dispatchSlot(layout.epoch,index);
+  const parcel=stock(layout.epoch,index,slot);
+  const target=layout.rackX&&slotAt({x:layout.rackX[index],z:-26.95,deck:layout.height[index]/100,yaw:angle*Math.PI/180},slot);
+  const fit=target&&chooseLift(parcel.height);
+  const transfer=target?{slot,parcel,fit:{...fit,checked:(opening-parcel.height-fit.lift)*100},faceX:target.x,faceZ:target.z}:{};
+  return {...transfer,model:modelVersion,epoch:layout.epoch,attempt,angle,rackX:layout.rackX?.['ABCD'.indexOf(bay)],sim,id:pick.id,action:pick.action,
+    predicted:pick.predicted,height:layout.height[index]+(target?level(slot)*100:0),width:layout.width};
 }
 // Called after the approach clock expires. No predicted value enters the physics.
 export function measure({sim,action,predicted}){

@@ -1,4 +1,5 @@
-import {ballView} from './ball-view.js';
+import {viewerCard,parcelTaps} from './parcel-view.js';
+import {ballView,surfaceName} from './ball-view.js';
 import {truckHUD} from './truck-hud.js';
 import {T,V,pi,group} from '../src/kit.js';
 import {depot} from './warehouse.js';
@@ -12,7 +13,7 @@ const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 const write=(el,s)=>{if(el.textContent!==s)el.textContent=s};
 const clock=ms=>[Math.floor(ms/60000),Math.floor(ms/1000)%60].map(n=>String(n).padStart(2,'0')).join(':');
 const period=trialSeconds*1000;
-const modelURL='/fork-model.js?v=bounce2';
+const modelURL='/fork-model.js?v=kick3';
 const rowsFor=book=>book.runs.map(row=>({...row,bay:book.bay}));
 function tile(grid,click){
   const el=document.createElement('button');
@@ -57,6 +58,7 @@ export async function showReplay(sound){
   let yaw=.105,angle=.87,zoom=1,dim=true,skew=0,previous=0,readAt=0;
   const now=()=>performance.now()+skew;
   const panes=Array.from({length:4},(_,i)=>tile(grid,()=>{if(!focus&&panes[i].row)select(panes[i].row.trial.number)}));
+  const inspect=viewerCard();
   const editor=floorEditor(grid,scene,layout=>{
     if(!editor.gesture||editId!==editor.gesture){
       initialCrates=structuredClone((game?practice:current.layout).debris);editId=editor.gesture;
@@ -81,7 +83,7 @@ export async function showReplay(sound){
     pending=layout;
     loadModel();
     return true;
-  });
+  },(parcel,i)=>inspect(parcel,!!air?.signal.map.boxes.find(b=>b.i===i&&b.scan?.id===parcel.id)));
   function loadModel(){
     loading??=import(modelURL).then(m=>engine=m).catch(()=>{
       write($('taskLine'),'The model didn’t load. Tap Drop ball to retry.');loading=null;
@@ -123,10 +125,12 @@ export async function showReplay(sound){
     $('dropBall').setAttribute('aria-pressed',!!game);
     $('dropBall').querySelector('span').textContent=game?'Drop again':'Drop ball';
     $('dropBall').title=game?'Drop the ball again near the inspector':'Start a private run with the ball';
-    $('trialSummary').querySelector('h2').textContent=game?'Sensor report':'Trial report';
+    const label=game?'Sensor report':'Trial report';
+    $('trialSummary').setAttribute('aria-label',label);
+    $('trialSummary').querySelector('h2').textContent=label;
     $('reportToggle').querySelector('span').textContent=game?'Sensor report':'Trial report';
     $('reportToggle').title=game?'Sensor report':'Trial report';
-    title.textContent=game?'JEPA ball test':'JEPA simulation';
+    title.textContent=game?'Can the truck keep its load?':'JEPA simulation';
     $('pathKey').firstElementChild.textContent=game?'Ball in 3 s':'Inspector in 1 s';
     $('replay').classList.toggle('ballTest',!!game);
     for(const btn of document.querySelectorAll('[data-direction]'))btn.setAttribute('aria-pressed',inside&&+btn.dataset.direction===direction);
@@ -148,8 +152,8 @@ export async function showReplay(sound){
     if(!current)return;
     if(game){
       write($('taskLine'),inside?'Yellow dots show the predicted bounce. Switch to Overhead to drop the ball.':
-        editing?'Drag a box to change the path. The inspector kicks the ball when close.':
-        'Flick the ball to throw it. Tap the floor to drop it straight down.');
+        editing?'Drag a box anywhere on the open floor. Even the inspector can change the route.':
+        'Flick the ball to test the truck. Tap a box to see its QR code.');
       write($('bayLabel'),'Private run');
       return;
     }
@@ -259,7 +263,7 @@ export async function showReplay(sound){
     sync();
   };
   document.addEventListener('keydown',e=>{
-    if(e.key!=='Escape'||!$('introTour').hidden||$('aboutPollen').classList.contains('open'))return;
+    if(e.key!=='Escape'||$('parcelCard').matches(':popover-open')||!$('introTour').hidden||$('aboutPollen').classList.contains('open'))return;
     if(editing){editing=false;sync()}
     else if(!summary.hidden)$('dismissReport').click();
     else if(focus)all();
@@ -315,6 +319,10 @@ export async function showReplay(sound){
     overhead.lookAt(center);overhead.updateMatrixWorld();
     return overhead;
   }
+  parcelTaps(grid,objects,()=>focus&&panes[0].bounds&&{
+    camera:inside?cab:overhead,rect:panes[0].bounds
+  },(parcel,kind)=>inspect(parcel,!!game&&(kind==='load'||!!air?.signal.map.boxes.find(b=>b.scan?.id===parcel.id))),
+    ()=>orb.skipDrop());
   function render(t){
     requestAnimationFrame(render);
     if(document.hidden||!current||t<previous+32)return;
@@ -330,6 +338,11 @@ export async function showReplay(sound){
       air.pose.signal=air.signal;
       if(!inside&&!editor.gesture)editor.start(practice);
       write($('walkStatus'),air.signal.reason);
+      const surface=surfaceName(air.grip);
+      if($('gripLabel').textContent!==surface){
+        write($('gripLabel'),surface);
+        $('gripIcon').dataset.surface=surface;
+      }
       $('walkStatus').classList.toggle('yielding',air.signal.drive===0);
     }
     if(drive){
@@ -369,7 +382,7 @@ export async function showReplay(sound){
     const base=local?1+(loop%3)*4:page.group;
     const order=visibleRoutes(page.book.best,base,page.comparison?.previous.number);
     const remaining=Math.max(0,Math.ceil((page.nextAt-wall)/1000)*1000);
-    const status=game?air.delivered+' delivered · '+air.returned+' shelved · '+air.kicks+' kick'+(air.kicks===1?'':'s'):local?'Your copy · '+page.book.passed+'/10 clear':held?'Route '+focus+' · '+frame.pose.walk.stops+' stops':
+    const status=game?air.delivered+' delivered · '+air.returned+' shelved · '+air.spills+' spill'+(air.spills===1?'':'s'):local?'Your copy · '+page.book.passed+'/10 clear':held?'Route '+focus+' · '+frame.pose.walk.stops+' stops':
       elapsed<4.6?'Restocking…':remaining?'New layout in '+clock(remaining):'Waiting for the truck';
     write($('simClock'),status);
     gl.setScissorTest(false);gl.clear();gl.setScissorTest(true);

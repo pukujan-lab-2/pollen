@@ -5,7 +5,7 @@ process.chdir(fileURLToPath(new URL('../',import.meta.url)));
 await mkdir('public',{recursive:true});
 await build({entryPoints:['caretaker/app.js'],bundle:true,minify:true,format:'iife',
   target:'es2021',outfile:'public/app.js',legalComments:'eof'});
-await build({entryPoints:['caretaker/trials.mjs'],bundle:true,minify:true,format:'esm',
+await build({entryPoints:['caretaker/fork-model.mjs'],bundle:true,minify:true,format:'esm',
   target:'es2021',outfile:'public/fork-model.js',legalComments:'eof'});
 for(const [name,file] of Object.entries({
   Manrope:'@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2',

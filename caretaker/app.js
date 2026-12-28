@@ -169,7 +169,7 @@ function roomInfo(){
   const data={
     1:['Workshop','Pip prints tools from up to four parts. Failed tools stay in the Recycle bin. They don’t refill the shelves.'],
     2:['Supply room','Pip can take up to four parts to the workshop in one backpack. The warehouse supplies one replacement at a time.'],
-    5:['Warehouse','The blue room tests ten routes. Pip loads the fastest safe one into the yellow forklift. The shelves and fallen boxes change every five minutes between deliveries.'],
+    5:['Warehouse','The restock cart drops orange boxes around the warehouse. Blue tests ten routes. Yellow takes a checked route for Pip. Tap a box to scan its QR code.'],
     6:['Backpack rack','Pip leaves the empty backpack here before operating the forklift or carrying a printed tool.']
   }[station];
   txt('stationTitle',data[0]);txt('stationCopy',data[1]);
@@ -190,7 +190,9 @@ function roomInfo(){
     const hatch=lift?.phase==='ready'?'Open':lift?'Locked':'Empty';
     detail=`<div class="formulas"><div>Forklift<b>${lift?labels[lift.phase]:'Parked'}</b></div>
       <div>Shipment<b>${lift?lift.part+' · Bay '+lift.bay:s.hand?.box?s.hand.part+' with Pip':'None'}</b></div>
-      <div>Pickup hatch<b>${hatch}</b></div></div><a class="forkLink" href="/forklift#trials">Watch JEPA trials ↗</a>`;
+      <div>Pickup hatch<b>${hatch}</b></div>
+      <div>Floor grip<b>${s.layout?.grip<.87?'Slippery':s.layout?.grip>1.1?'Grippy':'Normal'}</b></div></div>
+      <p>Grip and shelves change every five minutes between runs.</p><a class="forkLink" href="/forklift#trials">Watch JEPA trials ↗</a>`;
   }
   html('detail',detail);
   txt('tracking','Pip at '+coord(s.pos)+' · '+(s.gear?'Backpack':'No backpack')+' · '+(s.hand?.part??s.hand?.tool??'No cargo'));

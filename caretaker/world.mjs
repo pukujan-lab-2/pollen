@@ -4,7 +4,8 @@ import {rooms,parts,tools,capacity,doors,travel,hallway,formula,blocks,equal,dis
 import {choices,lock,measure,record} from './dispatch.mjs';
 import {authorize,optionsFor} from './trials.mjs';
 import {layoutFor} from './dynamics.mjs';
-import {advancePilot,pilot} from './crossing.mjs';
+import {advancePilot} from './crossing.mjs';
+import {advanceMatch,deliveryPilot,handoff} from './match.mjs';
 import {bays,liftPose,pickup} from './fulfillment.mjs';
 export {rooms,parts,tools,travel};
 const patrolSeconds=5*60, hold=5, eps=.00001;
@@ -288,14 +289,17 @@ function step(s,dt){
     s.run.dispatches.push({part,bay,at:s.now,commands,selection:'Pip',number,epoch,
       clearance:trial.gap,predictedClearance:trial.predictedGap,trials:[record(trial,s.now)]});
     s.lastRoute={epoch,bay,number,part,at:s.now};
-    s.lift={part,bay,started:s.now,phase:'forecast',trial,pilot:pilot(epoch,s.now-(s.layout.since??s.now),0,s.layout.debris,s.patrolAnchor)};
+    s.lift={part,bay,started:s.now,phase:'forecast',trial,pilot:deliveryPilot(s.layout,s.now,s.playAnchor)};
     say(s,'Route '+number+' loaded. Sending the yellow forklift for '+part.toLowerCase()+'.','Warehouse');return;
   }
   if(m.leg==='hatch'){
     if(!equal(s.pos,pickup)||s.room!==5||s.hand||s.gear||s.lift?.phase!=='ready'||
        liftPose(s.lift,s.now).phase!=='ready')throw Error('Pickup hatch is locked');
     const part=s.lift.part;
-    s.patrolAnchor=s.lift.pilot?.anchor??null;
+    if(s.lift.pilot?.match){
+      advanceMatch(s.lift,s.lift.pilot,s.now-s.lift.started,s.layout);
+      s.playAnchor=handoff(s.lift.pilot,s.now);
+    }
     s.hand={part,box:true,pickedAt:s.now};s.lift=null;
     s.run.dispatches.at(-1).collected=s.now;
     say(s,`I’ve got one box of ${part.toLowerCase()}. Back to storage.`,'Warehouse');
@@ -327,8 +331,10 @@ function operate(s){
   const {pilot:p,started}=s.lift,log=s.run.dispatches.at(-1);
   if(p){
     const stops=p.stops;
-    advancePilot(s.lift,p,s.now-started);
-    if(p.stops>stops)say(s,'Inspector crossing. I’ll wait for a clear lane.','Warehouse');
+    if(p.match)advanceMatch(s.lift,p,s.now-started,s.layout);
+    else advancePilot(s.lift,p,s.now-started);
+    if(p.stops>stops)say(s,p.reason==='ball'?'Ball incoming. I’m braking.':p.reason==='recover'?'Box down. I’ll lift it again.':'Inspector crossing. I’ll wait for a clear lane.','Warehouse');
+    if(p.field)log.ball={kicks:p.field.play.kicks-p.initial.kicks,brakingSeconds:(p.ballChecks||0)/10,dropped:p.field.play.spills-p.initial.spills};
     log.patrol={stops:p.stops,yieldSeconds:p.wait/10,slowedSeconds:p.slow/10,checks:p.checks};
   }
   const phase=liftPose(s.lift,p?started+p.time:s.now).phase;
@@ -573,6 +579,12 @@ export function meterResponse(r,tokens,cost,inputTokens,outputTokens,thinking){
 }
 export function publicState(s){
   const {submissions,queue,reports,notes,lastScene,practiceArt,run:r,events,letters,lastReview,nextMailAt,...world}=s;
+  if(world.lift?.pilot?.match){
+    // Clients replay the shared clock. The per-step physics checkpoint
+    // stays on the server and never rides on the one-second heartbeat.
+    const {field,...pilot}=world.lift.pilot;
+    world.lift={...world.lift,pilot};
+  }
   // Include short-lived lines even when two actions land between heartbeats.
   const chat=events.slice(-3).filter(e=>e.id).map(({id,at,line,face})=>({id,at,line,face}));
   // Keep the model's visitor-facing comments readable between rapid tool events.

@@ -378,6 +378,25 @@ nav{margin-top:17px;gap:6px}nav button{flex:1}
 #introCount{margin-right:auto;color:var(--aqu)}
 #introTitle{font-size:24px;margin:10px 0 6px}
 #introTour p{color:#d1e0ef}
+@media(max-width:760px) and (orientation:portrait){
+  #introTour:not([hidden])~#replay{
+    grid-template-rows:98px minmax(100px,1fr) calc(var(--tour-height,320px) + 15px) 60px;
+  }
+  #introTour:not([hidden])~#replay :is(#taskLine,#simStatus,.cameraTitle,#cameraStrip,.routeRead,#pathKey,#walkStatus){visibility:hidden}
+  #introTour:not([hidden])~#replay #miniMap{bottom:6px;width:56px}
+}
+#introArt{background:linear-gradient(155deg,#123450,#0a1d35);margin:9px 0 12px;border-radius:12px;border:1px solid #365471;overflow:hidden}
+#introArt svg{width:100%;height:auto;display:block}
+@media(prefers-reduced-motion:no-preference){
+  .tourKick{animation:tourKick 3s ease-in-out infinite}
+  @keyframes tourKick{
+    0%,16%{transform:translate(0);opacity:1}
+    43%{transform:translate(-48px,-35px)}
+    68%{transform:translate(-107px,-12px);opacity:1}
+    90%,100%{transform:translate(-80px,1px);opacity:0}
+  }
+}
+@media(max-height:640px){#introArt{display:none}}
 #introTour button,#introTour a,.forkLink{font-size:14px;text-decoration:none;min-height:40px;display:inline-flex;align-items:center;font-weight:750;color:var(--aqu)}
 #introTour .row:last-child{margin-top:12px}
 #introTour #introSkip{color:#bdd1e6}
@@ -723,3 +742,41 @@ body:has(#introTour:not([hidden])) #clock{opacity:.48}
  #forkBar:not(:has(#allTrials:not([hidden]))) button svg{display:none}
 }
 @media(max-width:374px){#forkBar button{padding:0 5px}#forkBar:not(:has(#allTrials:not([hidden]))) button{padding:0 4px;font-size:11px}}
+
+#parcelCard{position:fixed;inset:0 18px 0 auto;margin:auto 0;width:min(298px,calc(100vw - 36px));max-height:calc(100dvh - 36px);padding:18px 21px;border-radius:22px;color:#ecf9ff;border:1px solid #41637b;background:linear-gradient(155deg,#18354e,#0c1e36);box-shadow:0 16px 48px #00132770;overflow:auto}
+#parcelCard h2{font-size:20px}
+#parcelCard p{font-size:13px;line-height:1.45;color:#bdd5ee;margin:3px 0}
+#parcelCard strong{font-size:13px;color:var(--aqu)}
+#parcelQR{width:100%;height:auto;display:block;margin:13px 0;border-radius:12px;image-rendering:pixelated}
+#gripIcon{position:absolute;top:55px;right:13px;display:none;gap:5px;align-items:center;background:#10283eeb;border:1px solid #45607c;border-radius:10px;font-size:12px;font-weight:700;padding:6px 9px;color:#c7d9eb}
+#gripIcon svg{width:17px;height:17px}
+#gripIcon #wet,#gripIcon[data-surface=Slippery] #dry,#gripIcon[data-surface=Normal] #dry{display:none}
+#gripIcon[data-surface=Slippery] #wet{display:block}
+#gripIcon[data-surface=Slippery]{color:#85dbff}
+#gripIcon[data-surface=Grippy]{color:#83fadc}
+.ballTest #gripIcon{display:flex}
+@media(max-width:760px){
+  #parcelCard{inset:0;margin:auto}
+  .ballTest #gripIcon{top:84px;right:7px;font-size:10px;padding:3px 6px}
+  #replay.reading #gripIcon{top:7px}
+  .ballTest #mission h2{font-size:20px}
+}
+@container(max-height:300px){.ballTest #gripIcon{display:none}}
+
+/* Leave the truck, cameras and minimap visible beside a parcel label. */
+@media(min-width:921px){
+  #parcelCard:popover-open~#replay{grid-template-columns:minmax(0,1fr) 300px;column-gap:var(--gap)}
+  #parcelCard:popover-open~#replay :is(#mission,#simStatus,#forkBar){grid-column:1/3}
+  #parcelCard:popover-open~#replay #trialSummary{visibility:hidden}
+  #parcelCard{right:var(--pad,22px);max-height:calc(100dvh - 230px)}
+}
+@media(max-width:920px){
+  #parcelCard{inset:0;margin:auto}
+  #parcelCard::backdrop{background:rgba(1,11,26,.68)}
+}
+@media(max-height:580px){
+  #parcelCard{max-height:calc(100dvh - 20px)}
+}
+#ballReport .comparison>span{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
+#ballReport .comparison b{font-size:14px;white-space:nowrap}
+#ballReport summary{scroll-margin-top:57px}

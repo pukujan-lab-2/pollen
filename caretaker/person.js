@@ -1,11 +1,11 @@
 import {group,box,cyl,ball,ring,aura,batch} from '../src/kit.js';
 
 
-export function patrol(scene,objects){
-  const worker=group(scene),body=group(worker),suit='#254368',vest='#ff9939',stripe='!#fff8be',hat='#ffe139',boot='#0c243a';
-  if(objects)objects.push({node:worker,kind:'worker',name:'Inspector',y:1.08,size:[.78,1.94,.67]});
+export function patrol(scene,objects,index=0){
+  const worker=group(scene),body=group(worker),suit='#254368',vest='#ff9939',stripe='!#fff8be',hat=['#ffe139','#63f8ce','#9fd6ff','#ffa7e0','#ffd763'][index],boot='#0c243a';
+  if(objects)objects.push({node:worker,kind:'worker',name:'Inspector',index,y:1.08,size:[.78,1.94,.67]});
   const stripes=group(scene);
-  for(const x of [-6.85,6.85]){
+  if(!index)for(const x of [-6.85,6.85]){
     for(const z of [-23.25,-15.9]){
       box(stripes,x,.126,z,.74,.022,.07,'#c295bd');
       box(stripes,x+Math.sign(x)*.34,.126,z+(z<-20?.34:-.34),.07,.022,.74,'#c295bd');
@@ -33,32 +33,38 @@ export function patrol(scene,objects){
     box(arm,0,-.203,0,.167,.532,.219,suit,.06);
     box(arm,0,-.148,0,.179,.095,.224,stripe);
     ball(arm,0,-.459,.055,.108,.115,.116,hat);
-    if(side>0){
-      box(arm,.034,-.46,.215,.31,.08,.404,boot,.025);
-      box(arm,.034,-.41,.215,.238,.02,.305,'!#66cfff');
-    }
     batch(leg);batch(arm);
-    return {arm,leg,side};
+    const tablet=side>0?group(arm):null;
+    if(tablet){
+      box(tablet,.034,-.46,.215,.31,.08,.404,boot,.025);
+      box(tablet,.034,-.41,.215,.238,.02,.305,'!#66cfff');
+    }
+    return {arm,leg,side,tablet};
   });
   const prediction=group(scene);
   const marker=ring(prediction,0,.163,0,.36,.042,'!#ff9fcf');
   const dots=Array.from({length:3},()=>cyl(prediction,0,.154,0,.073,.038,'!#ff9fcf',8));
   return walk=>{
-    worker.visible=stripes.visible=!!walk;
+    worker.visible=!!walk;stripes.visible=!index&&!!walk;
     prediction.visible=!!walk?.lead;
     if(!walk)return;
     const {worker:w,forecast,lead}=walk;
     worker.position.set(w.x,0,w.z);worker.rotation.y=w.kick>0?w.kickYaw:w.yaw;
     const angle=w.travel*4.65,amount=Math.min(1,w.speed);
-    body.position.y=.035*Math.abs(Math.sin(angle))*amount;
+    const bend=w.bend||0,carry=w.carry||0;
+    body.position.y=.035*Math.abs(Math.sin(angle))*amount-.43*bend;
+    body.position.z=-.39*bend;
     const windup=w.intercept&&w.speed<.2,follow=w.kick>0?Math.sin(w.kick/.39*Math.PI):0;
     body.rotation.z=follow*.19;
-    body.rotation.x=windup?.11:-follow*.13;
-    for(const {arm,leg,side} of limbs){
+    body.rotation.x=bend*.63+(windup?.11:-follow*.13);
+    for(const {arm,leg,side,tablet} of limbs){
+      if(tablet)tablet.visible=!(bend||carry||follow||windup);
+      arm.position.y=1.426-.64*bend;
+      arm.position.z=.34*bend;
       const swing=side*.46*Math.sin(angle)*amount;
       leg.rotation.x=side===1&&windup?.48:side===1&&follow?-1.27*follow:swing;
       arm.rotation.z=side*(follow*.48+(windup?.25:0));
-      arm.rotation.x=-swing*.7-(side>0?.58:.07)+side*follow*.49;
+      arm.rotation.x=carry||bend?-.4-.75*carry:-swing*.7-(side>0?.58:.07)+side*follow*.49;
     }
     if(lead){
       marker.position.set(lead.x,.163,lead.z);

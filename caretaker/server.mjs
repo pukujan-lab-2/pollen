@@ -1,6 +1,7 @@
 import {pageHTML,robots,sitemap,previews} from './seo.mjs';
 import {submissionLog} from './submissions.mjs';
 import {nextAudience} from './audience.mjs';
+import {sharedShift} from './trials.mjs';
 import {warehouseClock} from './warehouse-clock.mjs';
 import {syncLayout,examples} from './dispatch.mjs';
 import http from 'node:http';
@@ -25,7 +26,7 @@ const s=fs.existsSync(stateFile)?upgrade(JSON.parse(fs.readFileSync(stateFile,'u
 const submissions=submissionLog(s.submissions,hosted);
 delete s.submissions;
 // A legacy checkpoint can contain a viewer pause, altered speed or a manual retry prompt.
-s.paused=false;s.speed=1;syncLayout(s,Date.now());
+s.paused=false;s.speed=1;syncLayout(s,Date.now(),sharedShift);
 if(s.job&&(!s.job.nextTry||!s.job.model)){
   s.job={type:s.job.type,attempt:0};
 }
@@ -111,13 +112,13 @@ let js,buildTime=0,forkModel;
 async function modelBundle(){
   if(hosted)return forkModel??=fs.readFileSync('../public/fork-model.js');
   const {build}=await import('esbuild');
-  return (await build({absWorkingDir:process.cwd(),entryPoints:['trials.mjs'],bundle:true,format:'esm',
+  return (await build({absWorkingDir:process.cwd(),entryPoints:['fork-model.mjs'],bundle:true,format:'esm',
     minify:true,write:false,target:'es2021'})).outputFiles[0].contents;
 }
 async function script(){
   // Production has a prebuilt browser bundle. No compiler in the runtime image.
   if(hosted)return js??=fs.readFileSync('../public/app.js');
-  const stamp=Math.max(...['view.js','speech.mjs','motion.mjs','stream.mjs','workshop.js','app.js','art.js','grid.mjs','warehouse.js','crossing.mjs','inspector.mjs','walker-model.mjs','worker-weights.mjs','person.js','reroute.mjs','fulfillment.mjs','dialogue.js','journal.js','effects.mjs','fork-view.js','ball-view.js','throw.mjs','arena.mjs','camera.js','suggestions.js','trial-report.js','floor-editor.js','truck-hud.js','traffic.js','tour.js','dynamics.mjs','optics.mjs'].map(f=>fs.statSync(f).mtimeMs));
+  const stamp=Math.max(...['view.js','speech.mjs','motion.mjs','stream.mjs','workshop.js','app.js','art.js','grid.mjs','warehouse.js','parcel-view.js','qr.mjs','slots.mjs','play.mjs','match.mjs','crossing.mjs','inspector.mjs','walker-model.mjs','worker-weights.mjs','person.js','reroute.mjs','fulfillment.mjs','dialogue.js','journal.js','effects.mjs','fork-view.js','ball-view.js','throw.mjs','arena.mjs','camera.js','suggestions.js','trial-report.js','floor-editor.js','truck-hud.js','traffic.js','tour.js','dynamics.mjs','optics.mjs'].map(f=>fs.statSync(f).mtimeMs));
   if(!js||stamp>buildTime){
     const {build}=await import('esbuild');
     js=(await build({absWorkingDir:process.cwd(),entryPoints:['app.js'],bundle:true,minify:true,format:'iife',write:false,target:'es2021'})).outputFiles[0].contents;
@@ -207,7 +208,7 @@ server.listen(port,host,()=>{
   setInterval(()=>{
     const now=performance.now(),delta=Math.min(30,(now-last)/1000);last=now;
     const phase=s.lift?.phase,reason=s.lift?.pilot?.reason,said=s.lineId;
-    const was=s.stage,walking=s.move,hand=s.hand,gear=s.gear,job=s.job;syncLayout(s,Date.now());warehouse.scan();tick(s,delta);
+    const was=s.stage,walking=s.move,hand=s.hand,gear=s.gear,job=s.job;syncLayout(s,Date.now(),sharedShift);warehouse.scan();tick(s,delta);
     updateAudience();
     practice.poll(live.viewers,gate.reviewing);
     void mail.poll(gate.reviewing);

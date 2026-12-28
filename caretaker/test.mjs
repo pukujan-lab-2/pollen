@@ -705,7 +705,7 @@ test('the replay compares alternative controls under identical conditions withou
   }
 });
 
-import {book,batch,authorize,optionsFor,clearance,activeRun,testRoute,margin} from './trials.mjs';
+import {sharedShift,book,batch,authorize,optionsFor,clearance,activeRun,testRoute,margin} from './trials.mjs';
 import {visibleRoutes,playback,trialSeconds,pathPoint} from './fulfillment.mjs';
 import {warehouseClock} from './warehouse-clock.mjs';
 import {publicComment} from './world.mjs';
@@ -773,7 +773,7 @@ test('clearance predictions do not know floor grip, and the simulator sometimes 
 });
 test('Pip must collect the approved route card, bring it back, park and deliver exactly one box',()=>{
   for(const {part,bay} of bays){
-    let s=shortage(part);s.layout=shiftFor(6000000);
+    let s=shortage(part);s.layout=sharedShift(6000000);
     const forecasts=promptFor(s).forecasts,page=book(s.layout,bay);
     assert.equal(forecasts[0].id,page.best);
     assert.deepEqual(forecasts,optionsFor(s.layout,bay));
@@ -942,7 +942,12 @@ test('run summaries show crossing counts without exposing the patrol state',()=>
 
 import {inspector} from './inspector.mjs';
 test('a depth-only edit changes the steering curve and the selected route',()=>{
-  const layout=shiftFor(6000000),before=batch(layout,'A');
+  // Fixed before/after fixture for the original depth-only regression.
+  const layout={...shiftFor(6000000),grip:1.124876319852192,debris:[
+    {x:-4.610031304974109,z:-20.724052615624387,yaw:.21667624230030924},
+    {x:.8945250472286717,z:-17.575268509350717,yaw:.4569913002778776},
+    {x:3.4985062236431985,z:-20.034291087368036,yaw:.2230582821648568}
+  ]},before=batch(layout,'A');
   const old=layout.debris[1].x;
   layout.debris[1].z=-23.25;
   const after=batch(layout,'A'),q=after.runs[after.best-1].trial;

@@ -1,3 +1,6 @@
+import {tagCartons} from './slots.mjs';
+import {available,boundaries,distance,tile,rectangle} from './arena.mjs';
+
 // Relative to the pallet mouth, in cm. X right, Y remaining gap, Z high.
 // Acceleration-limited side shift, rolling resistance, brake and hydraulic lift.
 // The controller has half a second to center and stop. No model code here.
@@ -27,7 +30,7 @@ export function layoutFor(epoch){
 }
 // Real time is shared by all viewers. Layout changes wait for a parked truck.
 export const layoutPeriod=5*60*1000;
-export function shiftFor(epoch){
+export function shiftFor(epoch,arrangement=0){
   const roll=random(Math.imul(epoch,8137)+114);
   const four=f=>Array.from({length:4},(_,i)=>f(i));
   // Keep each approach within the sensor and actuator ranges of the training set.
@@ -37,21 +40,22 @@ export function shiftFor(epoch){
   const slots=four(i=>(i+epoch)%4);
   const angle=slots.map((j,i)=>(j===0?1:j===3?-1:((epoch+i)%2?1:-1))*(14+Math.floor(roll()*15)));
   const rackX=slots.map(j=>[-6,-2,2,6][j]*width/100);
-  const debris=Array.from({length:3},(_,i)=>({
-    x:(i-1)*4+(roll()-.5)*2.1,z:-19.18+(roll()-.5)*3.37,
-    yaw:(roll()-.5)*2.75,side:i!==1
-  }));
-  const grip=.79+roll()*.39;
-  // The fixed delivery trials need a turning area for every rack. Spread
-  // one carton towards the front edges on wide layouts. Visitors can also
-  // obstruct the turns, in which case waiting may be the only valid plan.
-  if(width>100){
-    const i=roll()<.5?0:2;
-    debris[i].x=(i-1)*(5.75+roll()*1.45);
-    debris[i].z=-21.25+roll()*8.5;
+  const scatter=arrangement?random(Math.imul(epoch,8137)+arrangement*2246822519):roll;
+  const room=boundaries({width,height,angle,rackX}),debris=[];
+  const pad=tile(0,-14.7,1.4,3.5),hatch=tile(2,-13.9,1.4,2.1);
+  // Sample both axes over the full room. Space around the two fixed turns
+  // must stay clear, but cartons can obstruct any of the moving lanes.
+  for(let tries=0;debris.length<3&&tries<400;tries++){
+    const p={x:(scatter()*2-1)*(room.edge-.69),z:room.low+.69+scatter()*(room.high-room.low-1.38)};
+    if(!available(room,p,.68)||rectangle(p.x,p.z,pad).gap<.82||rectangle(p.x,p.z,hatch).gap<.82||
+        distance(p,{x:0,z:-14.7})<2.7||distance(p,{x:2,z:-14.7})<2.7||
+        debris.some(b=>distance(b,p)<2.55))continue;
+    debris.push({...p,yaw:(scatter()-.5)*Math.PI,side:Math.abs(p.x)>3});
   }
+  const grip=.79+roll()*.39;
   const speed=four(i=>((epoch+i)%2?54:40)+Math.floor(roll()*14));
-  return {epoch,width,height,angle,speed,rackX,debris,grip};
+  tagCartons(epoch,debris);
+  return {epoch,width,height,angle,speed,rackX,debris,grip,crew:4+epoch%2};
 }
 export function approach(layout,bay,attempt=0){
   const n='ABCD'.indexOf(bay);

@@ -1,3 +1,4 @@
+import {side} from './slots.mjs';
 // Metres. Y is the height above the floor. Rectangles use the Three.js yaw convention.
 export const radius=.31, g=9.81, clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
 export const distance=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
@@ -18,7 +19,7 @@ export function boundaries(layout){
   });
   return {edge,low,high,fixed};
 }
-export const crate=o=>tile(o.x,o.z,.90,.84,o.yaw,.86);
+export const crate=o=>tile(o.x,o.z,side,side,o.yaw,side+.1);
 export function rectangle(x,z,r){
   const c=Math.cos(r.yaw),s=Math.sin(r.yaw),a=x-r.x,b=z-r.z,u=c*a-s*b,v=s*a+c*b;
   let dx=u-clamp(u,-r.w,r.w),dz=v-clamp(v,-r.d,r.d);
@@ -115,8 +116,27 @@ export function impact(b,r,box,previousY,x=b.x,z=b.z){
   if(box){
     box.vx=(box.vx||0)-impulse*.42*n.x;box.vz=(box.vz||0)-impulse*.42*n.z;
     box.omega=(box.omega||0)+((b.x-r.x)*n.z-(b.z-r.z)*n.x)*impulse*.53;
+    if(impulse>4&&!box.tipping){
+      // Roll onto the side away from the impact. Snap only the resting
+      // orientation, the renderer animates the pivot over the lower edge.
+      const a=n.x*Math.cos(r.yaw)-n.z*Math.sin(r.yaw);
+      const d=n.x*Math.sin(r.yaw)+n.z*Math.cos(r.yaw);
+      const axis=Math.abs(a)>Math.abs(d)?'rollZ':'rollX';
+      box.tipping={axis,from:box[axis]||0,turn:Math.sign(axis==='rollZ'?a:-d)*Math.PI/2,t:0};
+      box.tips=(box.tips||0)+1;
+    }
   }
   return rel<-.4?(box?'box':r.surface||'wall'):null;
+}
+export function tip(box,dt){
+  const m=box.tipping;
+  if(!m)return;
+  m.t=Math.min(1,m.t+dt/.52);
+  const t=m.t;
+  const p=t<.76?t/.76:1-.085*Math.sin((t-.76)/.24*Math.PI);
+  box[m.axis]=m.from+m.turn*p;
+  box.rise=side/2*(Math.abs(Math.cos(m.turn*p))+Math.abs(Math.sin(m.turn*p))-1);
+  if(t===1){box.rise=0;box.tipping=null}
 }
 function slide(a,n,depth,other){
   if(depth<=0)return;
@@ -131,6 +151,7 @@ function slide(a,n,depth,other){
 }
 export function drift(boxes,dt,room,grip,obstacles=[]){
   for(const o of boxes){
+    tip(o,dt);
     if(!o.vx&&!o.vz&&!o.omega)continue;
     o.vx??=0;o.vz??=0;
     o.x+=o.vx*dt;o.z+=o.vz*dt;o.yaw+=(o.omega||0)*dt;

@@ -1,9 +1,12 @@
+import {fitReport} from './parcel-view.js';
+import {playLabel} from './play.mjs';
 import {flick} from './throw.mjs';
-import {T,V,group,ring,ball,cyl,pi,aura} from '../src/kit.js';
+import {gameBall} from './traffic.js';
+import {T,V,group,ball,cyl} from '../src/kit.js';
 const $=id=>document.getElementById(id);
 function write(id,s){const node=$(id);if(node.textContent!==s)node.textContent=s}
 const events={kick:'Inspector kicked it',floor:'Ground bounce',wall:'Wall rebound',rack:'Shelf rebound',box:'Box impact',top:'Landed on a box',truck:'Truck contact',drop:'Ceiling drop'};
-const cue={kick:'miss',floor:'boop',wall:'box',rack:'box',box:'box',top:'place',truck:'miss',drop:'latch'};
+const cue={scoop:'place',tip:'box',spill:'miss',bump:'box',kick:'miss',floor:'boop',wall:'box',rack:'box',box:'box',top:'place',truck:'miss',drop:'latch'};
 const cm=v=>Math.round(100*v)+' cm';
 function chart(rows){
   const c=$('orbGraph'),ctx=c.getContext('2d'),w=c.width,h=c.height;
@@ -24,6 +27,7 @@ function chart(rows){
   }
   write('orbCount',rows.length?'Mean of the last '+rows.length+' forecast'+(rows.length===1?'':'s')+' during motion':'Waiting for one second of visible motion');
 }
+export const surfaceName=v=>v<.87?'Slippery':v>1.1?'Grippy':'Normal';
 function metrics(f){
   const q=f.signal,b=q.view.points.ball,n=q.path[9];
   write('orbHeight',b?b.y.toFixed(2)+' m':'Hidden');
@@ -36,19 +40,16 @@ function metrics(f){
   write('orbTrack',f.hold?'In your hand':!b?'Out of sight':!n?'Acquiring':q.settled?'At rest':'Visible');
   write('orbJobs',f.delivered+' · '+f.returned);
   write('orbKicks',f.kicks+' · '+f.bumps);
+  write('orbLoads',f.clean+' of '+f.delivered);
+  write('orbSpills',f.strikes+' · '+f.spills);
+  write('orbWait',(f.waited||0).toFixed(1)+' s');
   chart(q.scores);
-  for(const btn of document.querySelectorAll('[data-grip]'))btn.setAttribute('aria-pressed',+btn.dataset.grip===f.grip);
+  fitReport(f.fitCheck,f.signal.task);
+  write('orbSurface',surfaceName(f.grip)+' · '+Math.ceil(60-f.time%60)+' s');
 }
 export function ballView(scene,objects,grid){
-  const root=group(scene),piece=group(root);
+  const root=group(scene),orb=gameBall(root),piece=orb.piece;
   root.visible=false;
-  ball(piece,0,0,0,.314,.314,.314,'#e6ff29',24);
-  for(const a of [0,pi/2]){
-    const stripe=ring(piece,0,0,0,.311,.018,'#1c3848');stripe.rotation.x=a;
-  }
-  const shadow=aura(root,0,.145,0,1.14,1.14,'#061534',.76);
-  const spot=ring(root,0,.16,0,.48,.032,'!#f4ff81');
-  const halo=ring(root,0,.165,0,.51,.044,'!#fdff72');
   const aim=new T.ArrowHelper(V(1,0,0),V(),1,0xe9ff66);
   aim.line.material.depthTest=aim.cone.material.depthTest=false;
   aim.line.renderOrder=aim.cone.renderOrder=5;root.add(aim);
@@ -114,13 +115,11 @@ export function ballView(scene,objects,grid){
     },true);
   }
   handler.onclick=e=>{if(!e.detail&&game)game.drop()};
-  for(const btn of document.querySelectorAll('[data-grip]'))btn.onclick=()=>game?.setGrip(+btn.dataset.grip);
+
   function draw(f,cam,bounds,reading,stamp){
     state=f;const {ball:b,signal:q}=f;
     camera=cam.isOrthographicCamera?cam:null;rect=bounds;
-    piece.visible=true;root.visible=true;
-    piece.position.set(b.x,b.y+.08,b.z);
-    piece.rotation.set(b.spinX,b.spinY,b.spinZ);
+    root.visible=piece.visible=true;orb.draw(f);
     const v=pointer?.swipe?.velocity(stamp);
     const speed=v?Math.hypot(v.x,v.z):0;
     aim.visible=speed>.12&&f.hold;
@@ -129,10 +128,6 @@ export function ballView(scene,objects,grid){
       aim.setDirection(V(v.x,0,v.z).normalize());
       aim.setLength(.75+.36*speed,.46,.36);
     }
-    shadow.position.set(b.x,.146,b.z);shadow.scale.setScalar(1+Math.min(.35,b.y*.1));
-    spot.position.set(b.x,.157,b.z);spot.scale.setScalar(f.hold?1.42:1);
-    halo.visible=f.age<.45&&!f.hold;
-    if(halo.visible){halo.position.set(b.x,.164,b.z);halo.scale.setScalar(1+f.age*1.7)}
     dots.forEach((dot,i)=>{
       const p=q.path[i];dot.visible=!!p&&!f.hold&&!q.settled;
       if(!dot.visible)return;
@@ -160,14 +155,15 @@ export function ballView(scene,objects,grid){
       const v=pointer?.swipe?.velocity(performance.now());
       return v&&Math.hypot(v.x,v.z)>.12?'Throw · '+Math.hypot(v.x,v.z).toFixed(1)+' m/s':'Release to drop';
     }
+    const text=playLabel(f);if(text)return text;
     if(f.age<1&&f.event==='rack')return events.rack;
     if(f.pose.walk.worker.intercept)return 'Lining up a kick';
-    if(f.age<1&&f.event)return f.event==='drop'&&Math.hypot(f.ball.vx,f.ball.vz)>.5?'Ball in flight':events[f.event];
+    if(f.age<1&&events[f.event])return f.event==='drop'&&Math.hypot(f.ball.vx,f.ball.vz)>.5?'Ball in flight':events[f.event];
     if(f.quiet>.5)return 'Drops again in '+Math.max(1,Math.ceil(60-f.quiet))+' s';
     if(f.signal.loss)return 'Ball out of sight';
     return f.signal.path.length?'3 s forecast':'Finding the ball';
   }
-  return {draw,caption,start(g){game=g;serial=0},stop(){
+  return {draw,caption,skipDrop(){if(pointer&&!pointer.fromBall)pointer=null},start(g){game=g;serial=0},stop(){
     release(true);handler.hidden=true;root.visible=piece.visible=false;game=camera=state=null;
   }};
 }

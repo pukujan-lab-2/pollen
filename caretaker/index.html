@@ -3,8 +3,8 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- page metadata -->
 <link rel="icon" type="image/svg+xml" href="/pollen.svg">
-<link rel="stylesheet" href="/style.css?v=bounce2">
-<script defer src="/app.js?v=bounce2"></script></head>
+<link rel="stylesheet" href="/style.css?v=kick3">
+<script defer src="/app.js?v=kick3"></script></head>
 <body data-mode="map">
 <main id="lab">
   <section id="aboutPollen" aria-label="About this simulation">
@@ -50,11 +50,19 @@
   </header>
   <section id="introTour" class="glass" aria-labelledby="introTitle" hidden>
     <div class="row"><div id="introFace"></div><small id="introCount"></small><button id="introSkip">Skip tour</button></div>
+    <div id="introArt" aria-hidden="true" hidden></div>
     <div aria-live="polite"><h2 id="introTitle"></h2><p id="introCopy"></p></div>
     <div class="row"><button id="introPrevious">Back</button><a id="introLink" href="/forklift" hidden>Try JEPA</a><button id="introNext">Next</button></div>
   </section>
   <a id="simPin" href="/forklift" aria-label="Open the JEPA room cameras" hidden><i data-icon="video"></i>JEPA</a>
   <a id="forkMeter" class="glass" href="/forklift#trials" hidden></a>
+  <aside id="parcelCard" popover="auto" aria-label="Parcel QR code">
+    <div class="row"><h2 id="parcelName"></h2><button class="icon" popovertarget="parcelCard" popovertargetaction="hide" aria-label="Close parcel"><i data-icon="x"></i></button></div>
+    <p id="parcelSize"></p>
+    <a id="parcelOpen" target="_blank" rel="noopener"><canvas id="parcelQR" aria-label="Open parcel details"></canvas></a>
+    <strong>Scan with your phone or tap the code</strong>
+    <p id="parcelState"></p>
+  </aside>
   <div id="replay" hidden>
     <section id="mission">
       <h2>JEPA simulation</h2>
@@ -71,6 +79,10 @@
         <button id="trackObjects" aria-label="Simulation labels" title="Show simulated object positions and distance from the truck" aria-pressed="true"><i data-icon="optics"></i><span>Labels</span></button>
       </div>
       <div id="walkStatus"></div>
+      <div id="gripIcon" title="Floor grip changes automatically">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 20h18M5 16l3-3m3 3 3-3m3 3 3-3"/><path id="wet" d="M12 2c-1 2-4 4-4 6a4 4 0 0 0 8 0c0-2-3-4-4-6Z"/><path id="dry" d="m5 9 3-3m3 3 3-3m3 3 3-3"/></svg>
+        <span id="gripLabel"></span>
+      </div>
       <button id="undoCrate" hidden><i data-icon="undo"></i>Undo move</button>
       <div id="pathKey"><span>Inspector in 1 s</span><span id="priorKey" hidden>Previous path</span></div>
       <div id="floorTools" role="group" aria-label="Edit boxes in your own copy" hidden>
@@ -98,16 +110,31 @@
         <h3>One-second prediction error</h3>
         <p id="orbCount"></p>
         <canvas id="orbGraph" width="580" height="158" aria-label="Recent position errors for JEPA and baseline physics"></canvas>
-        <div class="comparison"><span>JEPA + impacts<b id="orbJEPA"></b></span><span>Physics only<b id="orbPhysics"></b></span></div>
+        <div class="comparison"><span>JEPA<b id="orbJEPA"></b></span><span>Physics<b id="orbPhysics"></b></span></div>
         <p>Lower is better. Both predict from the same sensor readings. Each dot measures how far off the ball was one second later.</p>
-        <h3>Floor grip</h3>
-        <div id="floorGrip"><button data-grip=".67">Slippery</button><button data-grip="1">Normal</button><button data-grip="1.23">Grippy</button></div>
-        <p>The simulator keeps grip hidden from the driver. You can change it during a run.</p>
+        <details id="fitDetails"><summary>QR scan &amp; shelf clearance</summary>
+          <div class="trialData">
+            <div><span>QR read by truck</span><b id="fitRead">??</b></div>
+            <div><span>Target slot</span><b id="fitSlot">Looking</b></div>
+            <div><span>Slot sensor</span><b id="fitVacant">Unknown</b></div>
+            <div><span>Box height</span><b id="fitSize">Unknown</b></div>
+            <div><span>Chosen lift</span><b id="fitLift">Pending</b></div>
+            <div><span>Predicted space above</span><b id="fitPredicted">Pending</b></div>
+            <div><span>Simulator check</span><b id="fitChecked">Pending</b></div>
+          </div>
+          <p>Each bay has three lower and three upper slots. The scanner needs a clear view of the label within 55° of straight on. It decodes the QR image after the visibility check. Your phone can read the same print without helping the truck.</p>
+          <p>A small JEPA trained on 24,000 simulated lifts compares five lift heights from 8 to 24 cm. It chooses the highest with at least 4.5 cm predicted headroom. The simulator checks actual fit, material and vacancy at transfer.</p>
+        </details>
+        <div class="trialData"><div><span>Floor · next change</span><b id="orbSurface"></b></div></div>
+        <p>Grip changes automatically every minute during this run. Only you can see the setting.</p>
         <div class="comparison"><span>Ball height<b id="orbHeight"></b></span><span>Ball speed<b id="orbSpeed"></b></span></div>
         <h3>Where will it go?</h3>
         <p>The truck delivers a carton to the belt, then puts a fallen box in the empty slot. The yellow dots show the next 3 seconds. The forklift updates them ten times a second. A sudden kick can change the whole path.</p>
         <div class="trialData">
           <div><span>Delivered · shelved</span><b id="orbJobs"></b></div>
+          <div><span>Clean deliveries</span><b id="orbLoads"></b></div>
+          <div><span>Load hits · spills</span><b id="orbSpills"></b></div>
+          <div><span>Ball stops &amp; recovery</span><b id="orbWait"></b></div>
           <div><span>Controller</span><b id="orbDecision"></b></div>
           <div><span>Ball tracking</span><b id="orbTrack"></b></div>
           <div><span>Next 1 s · X / Y / Z (m)</span><b id="orbNext"></b></div>
@@ -119,7 +146,15 @@
             <div><span>Wheels · IMU</span><b id="orbOdo"></b></div>
             <div><span>Positions predicted</span><b id="orbChecks"></b></div>
           </div>
-          <p>Four simulated cameras read markers. Range beams measure depth. Wheel travel and heading place detections on a local map. The model sees three recent ball readings. It learned from 76,000 simulated examples of flight, ground bounces and rolling. Geometry handles wall and carton impacts. The physics baseline uses fixed gravity, bounce and rolling resistance. The truck slows when it loses sight of the ball.</p>
+          <p>Four virtual cameras read markers and depth. Wheel travel and heading place them on a map. A 72-ray LiDAR scan can trigger a separate stop.</p>
+          <p>A small JEPA model learned from 76,000 simulated examples. It uses the last three ball positions to predict flight, bounces and rolling. Geometry handles walls, racks and boxes. The physics baseline uses fixed gravity, bounce and rolling resistance.</p>
+          <p>The controller checks for a crossing every 0.1 seconds. It can only react to a kick once the ball moves. The inspectors’ choices and the floor grip are hidden.</p>
+          <p>A hit needs to reach the carton and close at 3.65 m/s or faster to cause a spill. Recovery takes 3.2 seconds. A clean delivery reaches the belt without a spill.</p>
+        </details>
+        <details><summary>How well did it predict?</summary>
+          <p>On 2,000 new simulated lifts, predicted headroom missed by 1.4 mm on average. Of 1,928 lift choices, 10 left less than the target 4.5 cm margin. The simulator also checks the fit.</p>
+          <p>In 64 runs of 90 seconds each, the ball forecast missed by 68.6 cm on average at one second. Physics alone missed by 66.3 cm. Both saw the same 16,925 tracked examples, including surprise kicks.</p>
+          <p>33 of 64 trucks delivered a carton and put away a fallen box within 90 seconds. These tests used simulated sensors and no visitor edits. The chart above tracks your own run.</p>
         </details>
       </div>
       <div id="trialRows"></div><div id="reading"></div>

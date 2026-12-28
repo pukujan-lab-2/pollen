@@ -6,7 +6,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const $=id=>document.getElementById(id);
 // Handles are projected into the actual overhead camera and own their
 // pointer, so translating a carton doesn't also move the room.
-export function floorEditor(grid,scene,change){
+export function floorEditor(grid,scene,change,inspect){
   const previous=group(scene);
   const marks=Array.from({length:20},()=>box(previous,0,.148,0,.14,.024,.22,'!#ff7967'));
   previous.visible=false;
@@ -20,10 +20,11 @@ export function floorEditor(grid,scene,change){
   const free=(x,z,except)=>active.debris.every((o,j)=>except===j||Math.hypot(x-o.x,z-o.z)>=1.29);
   function commit(debris,selected){
     const next={...active,debris};
-    if(!change(next))return;
+    if(!change(next))return false;
     pick=selected;active=next;
     $('removeCrate').disabled=debris.length<=1;
     $('addCrate').disabled=debris.length>=7;
+    return true;
   }
   function update(i,x,z){
     const room=boundaries(active),edge=room.edge-.65;
@@ -34,18 +35,24 @@ export function floorEditor(grid,scene,change){
   const handles=Array.from({length:7},(_,i)=>{
     const el=document.createElement('button');
     el.className='crateHandle';el.hidden=true;
-    el.setAttribute('aria-label','Move box '+(i+1)+' across the warehouse floor');
-    el.title='Drag or use the arrow keys';
+    el.setAttribute('aria-label','Box '+(i+1)+'. Open QR label or drag to move');
+    el.title='Tap for QR code. Drag or use the arrow keys to move.';
     el.onpointerdown=e=>{
       if(!e.isPrimary||!view)return;
       e.stopPropagation();el.setPointerCapture(e.pointerId);
       gesture++;pick=i;const p=locate(e),o=active.debris[i];
-      drag={id:e.pointerId,x:o.x-p.x,z:o.z-p.z};
+      drag={id:e.pointerId,x:o.x-p.x,z:o.z-p.z,u:e.clientX,v:e.clientY};
     };
     el.onpointermove=e=>{
       if(!active||e.pointerId!==drag?.id)return;
+      if(!drag.moved&&Math.hypot(e.clientX-drag.u,e.clientY-drag.v)<5)return;
+      drag.moved=true;
       const p=locate(e);update(i,p.x+drag.x,p.z+drag.z);
     };
+    const read=()=>{const o=active?.debris[i];if(o?.parcel)inspect(o.parcel,i)};
+    let tapped=false;
+    el.onpointerup=e=>{tapped=drag?.id===e.pointerId&&!drag.moved};
+    el.onclick=e=>{if(!e.detail||tapped)read();tapped=false};
     el.onlostpointercapture=()=>drag=null;
     el.onkeydown=e=>{
       const delta={ArrowLeft:[-.2,0],ArrowRight:[.2,0],ArrowDown:[0,.25],ArrowUp:[0,-.25]}[e.key];
@@ -55,7 +62,13 @@ export function floorEditor(grid,scene,change){
     };
     grid.append(el);return el;
   });
-  $('blockRoute').onclick=()=>commit(barrier(),3);
+  $('blockRoute').onclick=()=>{
+    // A person, a load or the ball can occupy the old demo row.
+    // Try a clear cross aisle without moving an existing actor.
+    for(let i=0;i<26;i++){
+      if(commit(barrier(-18.1-i*.18),3))break;
+    }
+  };
   $('removeCrate').onclick=()=>{
     if(active.debris.length>1)commit(active.debris.filter((o,i)=>i!==pick),Math.max(0,pick-1));
   };

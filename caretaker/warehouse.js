@@ -1,10 +1,12 @@
 import {T,V,pi,group,box,ball,cyl,bar,ring,point,aura,batch,chrome,white,dark,mark,canvasTexture,panel} from '../src/kit.js';
 import {colors,parts} from './grid.mjs';
+import {inventory,seal} from './parcel-view.js';
+import {across,side,rise,channel,beam} from './slots.mjs';
 import {patrol} from './person.js';
-import {inspector} from './inspector.mjs';
-import {rehearsal,deliveryPose} from './crossing.mjs';
-import {traffic,routeLines,stripedBox} from './traffic.js';
-import {bays,aisle,shelfZ,hatchZ,dockingPoint,deepZ,trialSeconds} from './fulfillment.mjs';
+import {homePlayers} from './match.mjs';
+import {deliveryPose} from './crossing.mjs';
+import {traffic,routeLines,stripedBox,sharedBall,loadPose} from './traffic.js';
+import {bays,aisle,shelfZ,hatchZ,dockingPoint,deepZ} from './fulfillment.mjs';
 
 const lilac='!#bb91ff',mint='!#69ffdc',rail='#445478',steel='#879bb8',safety='#ffb126',ink='#172640';
 function bag(parent){
@@ -47,30 +49,35 @@ function racks(shell,twin){
   for(const [i,{bay,x,part}] of bays.entries()){
     const color=twin?['#66cfea','#a3e7ff','#4dbfff','#6de4f2'][i]:colors[i],g=group(shell,x,0,shelfZ);
     for(const side of [-1,1]){
-      for(const z of [-.57,.57])box(g,side*1.28,1.44,z,.125,2.8,.12,rail);
+      for(const z of [-.57,.57])box(g,side*1.28,1.56,z,.125,3.08,.12,rail);
       box(g,side*1.28,.3,.57,.19,.37,.19,safety);
       box(g,side*1.28,1.72,.637,.056,1.5,.025,'!'+color);
-      for(const y of [.31,1.58]){
-        carton(g,color,side*.88,y,0).scale.set(.73,1,.87);
+    }
+    // Open fork channels at both levels. The rails support the carton
+    // outside the tines. No crossbar or lip runs through the lifting path.
+    for(const base of [.31,.31+rise,.31+2*rise]){
+      const y=base-channel-beam/2;
+      box(g,0,y,0,2.68,beam,1.22,steel,.02);
+      box(g,0,y,.61,2.7,.046,.035,'!'+color);
+      if(base>2.5)continue;
+      for(let k=0;k<3;k++){
+        const x=across(k);
+        for(const s of [-1,1])box(g,x+s*.319,base-channel/2,0,.047,channel,.81,ink);
+        box(g,x,y,.64,.102,.041,.014,'!#dcfffd');
       }
     }
-    for(const y of [.19,1.46,2.59]){
-      box(g,0,y,0,2.68,.19,1.22,steel,.032);
-      box(g,0,y,.61,2.7,.11,.035,'!'+color);
-    }
-    // Leave two slots in the lower shelf for the forks.
-    for(const x of [-.4,0,.4])box(g,x,.30,0,.1,.04,.85,ink);
-    carton(g,color,0,1.58,0);
     // Extend the uprights down into the adjustable riser.
     for(const sign of [-1,1]){
       box(g,sign*1.28,-.05,.57,.12,.65,.12,rail);
       box(g,sign*.32,.31,.51,.057,.057,.04,'!#ccfffa');
     }
-    box(g,0,2.89,.59,2.69,.52,.12,ink,.055);
-    mark(g,bay+'  '+part.toUpperCase(),0,2.90,.664,2.36,color);
+    box(g,0,3.22,.59,2.69,.43,.12,ink,.055);
+    mark(g,bay+'  '+part.toUpperCase(),0,3.22,.664,2.36,color);
     batch(g);
     const pack=carton(shell,color,x,.31,shelfZ);
-    batch(pack);packages.push({pack,g});
+    batch(pack);
+    const print=seal(pack,.38,.451);
+    packages.push({pack,g,color,print});
   }
   return packages;
 }
@@ -272,16 +279,17 @@ function incident(scene){
     });
   };
 }
-export function depot(scene,twin,objects){
+export function depot(scene,twin,objects,shared=false){
   const {shell,packs}=building(scene,twin),drive=forklift(scene,twin),fire=incident(scene);
   if(objects)for(const [i,{pack,g}] of packs.entries()){
     objects.push({node:g,kind:'rack',name:'Bay '+bays[i].bay,size:[2.72,3.28,1.38],y:1.53,bay:bays[i].bay});
     objects.push({node:pack,kind:'load',name:'Load',size:[.91,.7,.84],y:.35,bay:bays[i].bay});
   }
-  const recovered=objects?packs.map(()=>stripedBox(scene)):[];
-  const carried=objects?stripedBox(scene):null;
+  const restock=inventory(scene,objects);
+  const carried=shared?null:stripedBox(scene);
+  const label=carried&&seal(carried,.43,.457);
   if(carried)objects.push({node:carried,kind:'load',name:'Load',size:[.91,.85,.84]});
-  const walk=patrol(scene,objects);
+  const team=Array.from({length:5},(_,i)=>patrol(scene,objects,i)),orb=shared?sharedBall(scene):null;
   const floor=traffic(scene,objects),path=routeLines(scene,twin?'#57fff1':'#ffdf77');
   const target=group(scene),glow=twin?'!#55e6ff':'!#ffca56';
   ring(target,0,0,0,.79,.026,glow);
@@ -297,12 +305,14 @@ export function depot(scene,twin,objects){
   }
   batch(axis);
   scene.traverse(o=>o.castShadow=false);
-  return (layout,lift,now,pose,elapsed=9,hideAxes=false,idle=null)=>{
-    walk(pose?.walk??idle);
+  return (layout,lift,now,pose,elapsed=9,hideAxes=false)=>{
+    pose=loadPose(pose);
+    team.forEach((walk,i)=>walk(pose?.walk?.people?.[i]??(i===0?pose?.walk:null)));
+    orb?.(pose);
     const trial=lift?.trial,slot=trial&&dockingPoint(lift.bay,trial);
     const factor=(layout?.width??100)/100;
     shell.scale.x=factor;
-    floor(layout,elapsed);
+    floor(pose?.floorBoxes?{debris:pose.floorBoxes}:layout,elapsed);
     path(elapsed>=4&&pose?.walk?.reason!=='blocked'?trial:null,pose?.phase==='blocked');
     // Preserve the original approach view for historical checkpoints.
     let vehicle=pose;
@@ -319,61 +329,56 @@ export function depot(scene,twin,objects){
     target.visible=!!slot||task?.i>=5&&task.kind!=='retrieve';
     if(!slot&&target.visible){
       const index=task.i-5;
-      target.position.set(layout.rackX[index],.105,deepZ+.62);
-      target.rotation.y=layout.angle[index]*pi/180;
+      const bay=task.bay??Math.floor(index/6),a=layout.angle[bay]*pi/180,u=across(task.slot??1);
+      target.position.set(layout.rackX[bay]+u*Math.cos(a),.105,deepZ+.62-u*Math.sin(a));
+      target.rotation.y=a;
     }else target.rotation.y=0;
     const load=pose?.load,parcel=pose?.beltParcel;
     if(carried){
+      carried.rotation.z=pose?.lean||0;
       carried.visible=!!(load?.kind==='return'||load?.orange||parcel?.orange);
       if(carried.visible){
+        label(load??parcel);
         if(load){
-          carried.position.set(...pose.cargo);carried.position.y+=.41;
+          carried.position.set(...pose.cargo);carried.position.y+=side/2;
           carried.rotation.y=pose.yaw+load.yaw;
         }else{
-          carried.position.set(2,1.03,-12.41+parcel.progress*1.45);carried.rotation.y=0;
+          carried.position.set(2,.62+side/2,-12.41+parcel.progress*1.45);carried.rotation.y=0;
         }
       }
     }
-    if(slot)target.position.set(trial.rackX??slot.x,.105,(trial.rackX==null?shelfZ:deepZ)+.62);
+    if(slot)target.position.set(trial.faceX??trial.rackX??slot.x,.105,(trial.rackX==null?shelfZ:trial.faceZ??deepZ)+.62);
     axis.visible=!hideAxes&&!!trial&&((twin&&trial.lane==null)||['align','contact','impact','short'].includes(pose?.phase));
     if(axis.visible)axis.position.set(vehicle.x+.68,vehicle.h+.12,vehicle.z-.96);
-    packs.forEach(({pack,g},i)=>{
-      const moving=(!twin||trial?.lane!=null)&&pose&&lift.part===parts[i];
+    packs.forEach(({pack,g,print},i)=>{
       const y=(layout?.height[i]??31)/100;
       const a=(layout?.angle?.[i]??0)*pi/180;
       g.position.set(layout?.rackX?.[i]??bays[i].x*factor,y-.31,layout?.rackX?deepZ:shelfZ);
       g.rotation.y=a;
-      if(recovered[i])recovered[i].visible=false;
-      if(pose?.shelves){
-        const orange=recovered[i],stock=pose.shelves[i];
-        orange.visible=stock?.kind==='return';
-        if(orange.visible){
-          orange.position.set(g.position.x,y+.41,g.position.z);orange.rotation.y=a;
-        }
-        pack.visible=stock?.kind==='supply'||load?.bay===i&&!load.orange||parcel?.bay===i&&!parcel.orange;
-        if(load?.bay===i){
-          pack.position.set(...pose.cargo);pack.rotation.y=pose.yaw+pi;
-        }else if(parcel?.bay===i){
-          pack.position.set(2,.62,-12.41+parcel.progress*1.45);pack.rotation.y=0;
-        }else{
-          pack.position.set(g.position.x,y,g.position.z);pack.rotation.y=a;
-        }
-        return;
-      }
-      pack.visible=!moving||pose.belt<.45;
-      if(moving){
+      const active=pose?.shelves?load??parcel:lift?.part===parts[i]&&pose&&pose.belt<.45&&
+        ['lift','carry','lower','belt'].includes(pose.phase)?trial?.parcel??{height:.7,bay:i}:null;
+      pack.visible=!!active&&active.bay===i&&!active.orange&&active.kind!=='return';
+      if(!pack.visible)return;
+      pack.scale.set(side/.91,active.height/.69,side/.91);
+      print(active.id==null?null:active,.34);
+      pack.children.at(-1).scale.y=.31/pack.scale.y;
+      if(parcel&&!load){
+        pack.position.set(2,.62,-12.41+parcel.progress*1.45);pack.rotation.set(0,0,0);
+      }else{
         pack.position.set(...pose.cargo);
+        pack.rotation.set(0,pose.yaw+pi,pose.lean||0,'YXZ');
         if(pose.phase==='belt')pack.position.z=-12.35+pose.belt*2.28;
-      }else pack.position.set(g.position.x,y,g.position.z);
-      pack.rotation.y=moving&&['lift','carry','lower'].includes(pose.phase)?pose.yaw+pi:a;
+      }
     });
+    restock(layout,packs,pose,lift);
     return vehicle;
   };
 }
-export function warehouseScene(scene,bot){
-  const twin=depot(group(scene,-offset,0,backshift),true);
-  const warehouse=depot(group(scene,offset,0,backshift),false);
+export function warehouseScene(scene,bot,objects){
+  const twin=depot(group(scene,-offset,0,backshift),true,objects,true);
+  const warehouse=depot(group(scene,offset,0,backshift),false,objects,true);
   station(scene);
+  const sample=homePlayers();
   const rack=backpackRack(scene,bot),update=booth(scene),held=V();
   const card=group(bot,0,1.15,-.6);
   box(card,0,0,0,.78,.53,.095,'#096389',.05);
@@ -383,18 +388,15 @@ export function warehouseScene(scene,bot){
   });
   return (s,now)=>{
     rack(s.gear);
-    const pose=s.lift?deliveryPose(s.lift,now):null;
-    const idle=!pose&&s.layout?.debris?{worker:inspector(s.layout.epoch,now-(s.layout.since??now),s.layout.debris,s.patrolAnchor)}:null;
+    const wall=(s.wall??0)+Math.max(0,performance.now()-(s.received??0));
+    const {yellow,twin:blue}=s.layout?.debris?sample(s,now,wall):{};
+    const pose=s.lift?(yellow??deliveryPose(s.lift,now)):null;
     update(s.lift,pose);
     card.visible=!!s.ticket?.carrying;
-    const wall=(s.wall??0)+Math.max(0,performance.now()-(s.received??0));
     const elapsed=s.layout.changed?(wall-s.layout.changed)/1000:8;
-    const sim=s.simulation;
-    if(sim&&!s.lift){
-      const a=rehearsal(sim,Math.min(trialSeconds,Math.max(0,(wall-sim.start)/1000))*1.55,s.layout.epoch,s.layout.debris);
-      twin(s.layout,a.lift,a.time,a.pose,elapsed,true);
-    }else twin(s.layout,s.lift,now,pose,elapsed,true);
-    warehouse(s.layout,s.lift,now,pose,elapsed,false,idle);
+    if(blue)twin(s.layout,blue.lift,blue.time,blue.pose,elapsed,true);
+    else twin(s.layout,s.lift,now,yellow??pose,elapsed,true);
+    warehouse(s.layout,s.lift,now,yellow??pose,elapsed,false);
     payload.forEach((box,i)=>{
       const onBelt=!!pose&&pose.belt>=.55&&s.lift.part===parts[i];
       box.visible=onBelt||!!s.hand?.box&&parts[i]===s.hand.part;

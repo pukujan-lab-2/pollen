@@ -1,12 +1,12 @@
-import {boundaries,dragBall,available,rectangle,crate,distance,clamp,orb,radius,drift,bounce,tile} from './arena.mjs';
+import {boundaries,dragBall,available,rectangle,crate,distance,clamp,radius,tile} from './arena.mjs';
 import {random} from './dynamics.mjs';
 import {sense} from './instruments.mjs';
-import {reach} from './cargo.mjs';
+import {reach,stock,tagCartons,opening,slotAt,side,slotWidth} from './slots.mjs';
+import {workers} from './play.mjs';
 import {driver} from './driver.mjs';
-export const returnAfter=60;
+import {hull,dropBall,holdBall,advancePlay,playState,near,returnAfter,feedback} from './play.mjs';
+export {returnAfter};
 const tick=1/120;
-const bearing=(p,q)=>Math.atan2(q.x-p.x,q.z-p.z);
-const hull=t=>tile(t.x+Math.sin(t.yaw)*.38,t.z+Math.cos(t.yaw)*.38,1.32,2.68,t.yaw,2.02);
 // Test the chassis and narrower front assembly separately. A round margin
 // around the entire vehicle used to catch on corners in clear lanes.
 function hitsBox(p,box,loaded){
@@ -22,40 +22,20 @@ function hitsBox(p,box,loaded){
   };
   return overlap(-.105,.664,.846)||overlap(1.19,loaded?.49:.29,loaded?.71:.55);
 }
-function safeSegment(p,q,r,rects){
-  const n=Math.max(1,Math.ceil(distance(p,q)/.27));
-  for(let i=0;i<=n;i++){
-    const x=p.x+(q.x-p.x)*i/n,z=p.z+(q.z-p.z)*i/n;
-    if(rects.some(o=>rectangle(x,z,o).gap<r&&
-        (i>0&&rectangle(x,z,o).gap<=rectangle(p.x,p.z,o).gap)))return false;
-  }
-  return true;
-}
 // One browser-local challenge. World mechanics are intentionally separate
 // from the controller, which sees only an instrument packet every tenth second.
 export function ballGame(layout,seed=layout.epoch){
   const room=boundaries(layout),roll=random(seed+158),watch=driver();
-  const boxes=layout.debris.map(b=>({...b,vx:0,vz:0,omega:0}));
+  let serial=0;
+  const boxes=tagCartons(layout.epoch,layout.debris.map(b=>({...b,track:++serial,vx:0,vz:0,omega:0})));
   const bot={x:0,z:-14.7,yaw:Math.PI,h:.32,travel:0,phase:'drive',speed:0,accel:0};
-  const shelves=layout.height.map((_,i)=>({kind:'supply',bay:i}));
-  let belt=null,delivered=0,returned=0,picked=0;
-  const person={x:0,z:0,yaw:0,travel:0,speed:0,paused:false,kick:0};
-  let ball,signal,steps=0,lag=0,goal,rest=0,hold=false,quiet=0,grip=layout.grip<.87?.67:layout.grip>1.1?1.23:1;
-  let event='',age=0,serial=0,kicks=0,drops=0,rebounds=0,bumps=0,lastKick=-10,skipKickUntil=0;
-  const emit=e=>{event=e;age=0;serial++};
+  const shelves=Array.from({length:24},(_,j)=>stock(layout.epoch,Math.floor(j/6),j%6));
+  bot.shelves=shelves;
+  let belt=null,delivered=0,returned=0,picked=0,clean=0,carriedAt=0,waited=0;
+  const surfaces=[.67,1,1.23],firstGrip=layout.grip<.87?0:layout.grip>1.1?2:1;
+  let signal,steps=0,lag=0,grip=surfaces[firstGrip],fitCheck=null;
   const home=tile(0,-14.7,1.5,3);
-  const clear=(p,r)=>available(room,p,r)&&rectangle(p.x,p.z,hull(bot)).gap>r&&boxes.every(o=>rectangle(p.x,p.z,crate(o)).gap>r);
   const pick=()=>({x:(2*roll()-1)*(room.edge-.52),z:room.high-.53-roll()*(room.high-room.low-1.07)});
-  function setGoal(){
-    const obstacles=room.fixed.concat(boxes.map(crate),hull(bot));
-    goal=null;
-    for(let i=0;i<70;i++){
-      const p=pick();
-      if((i<47&&p.z<-25.3)||distance(p,person)<(i<30?4:1)||!safeSegment(person,p,.48,obstacles))continue;
-      goal=p;goal.speed=.97+roll()*.56;break;
-    }
-    if(!goal)rest=.32;
-  }
   // Resolve pre-existing boxes near the starting pad in a copied layout.
   for(let i=0;i<boxes.length;i++){
     const o=boxes[i];
@@ -66,78 +46,9 @@ export function ballGame(layout,seed=layout.epoch){
       }
     }
   }
-  for(let i=0;i<400;i++){
-    const p=pick();
-    if(p.z<-23.5||p.z>-16.9||!clear(p,1.05)||distance(p,bot)<3.8)continue;
-    Object.assign(person,p);break;
-  }
-  setGoal();
-  if(goal)person.yaw=bearing(person,goal);
-  function near(){
-    for(let i=0;i<50;i++){
-      const t=roll()*Math.PI*2,d=1.1+roll()*.93;
-      const p={x:person.x+Math.sin(t)*d,z:person.z+Math.cos(t)*d};
-      if(clear(p,.36))return p;
-    }
-    return {x:person.x,z:person.z};
-  }
-  function drop(p=null,v=null){
-    const auto=!p;
-    if(auto)p=near();
-    if(!available(room,p,radius-.001))return false;
-    // Automatic drops cross the patrol at varying speeds and angles.
-    if(auto){
-      const a=bearing(p,person)+(roll()-.5)*1.18,s=1.36+roll()*1.8;
-      v={x:Math.sin(a)*s,z:Math.cos(a)*s};
-    }
-    ball=orb(p.x,p.z,v?.x??0,v?.z??0);
-    if(auto)ball.twist=(roll()<.5?-1:1)*(5+roll()*10);
-    hold=false;quiet=0;skipKickUntil=0;drops++;emit('drop');return true;
-  }
-  function intercept(){
-    const w=person;
-    if(hold||steps<skipKickUntil||steps*tick-lastKick<1.45)return;
-    const d=distance(w,ball);
-    if(d>2.65||ball.y>1.7&&ball.vy>=0)return;
-    if(ball.y>1&&ball.y<1.22&&Math.abs(ball.vy)<.025)return;
-    // Aim a short step ahead of a rolling ball. Never follow it around the
-    // warehouse or kick through a crate, even if the animation overlaps.
-    const lead=clamp((d-.7)/2,0,.34);
-    const p={x:ball.x+ball.vx*lead,z:ball.z+ball.vz*lead};
-    if(distance(w,p)>2.85)return;
-    const obstacles=room.fixed.concat(boxes.map(crate),hull(bot));
-    if(!safeSegment(w,ball,.15,obstacles))return;
-    return p;
-  }
-  function patrol(){
-    const w=person;
-    w.kick=Math.max(0,w.kick-tick);
-    const shot=intercept();
-    w.intercept=!!shot;
-    if(!shot&&(w.kick>0||rest>0)){
-      rest=Math.max(0,rest-tick);w.paused=true;w.speed=0;return;
-    }
-    if(!goal&&!shot)setGoal();
-    const dest=shot||goal;
-    if(!dest)return;
-    w.paused=false;
-    const d=distance(w,dest);
-    if(d>.05)w.yaw=bearing(w,dest);
-    if(shot&&d<=.66){w.speed=0;return}
-    w.speed=Math.min(shot?1.95:goal.speed,w.speed+tick*(shot?6:4));
-    const x=w.x+Math.sin(w.yaw)*w.speed*tick,z=w.z+Math.cos(w.yaw)*w.speed*tick;
-    if(!clear({x,z},.435)&&!room.fixed.concat(boxes.map(crate),hull(bot)).every(r=>{
-      const next=rectangle(x,z,r).gap;
-      return next>.435||next>rectangle(w.x,w.z,r).gap;
-    })){
-      // Resume the patrol when the approach is blocked. Otherwise the
-      // inspector and the yielding truck can both wait for the same gap.
-      if(shot){skipKickUntil=steps+240;w.intercept=false}
-      goal=null;w.speed=0;rest=.13;return;
-    }
-    w.x=x;w.z=z;w.travel+=w.speed*tick;
-    if(!shot&&distance(w,goal)<.055){goal=null;rest=1+roll()*2}
-  }
+  const play=playState(room,boxes,bot,seed,layout.crew??4);
+  const drop=(p,v)=>dropBall(play,room,boxes,bot,p,v);
+  const observe=()=>watch(sense(room,bot,boxes,workers(play),play.hold?null:play.ball));
   // The controller requests a transfer. Only a physical match at the forks
   // can switch the load sensor or change this local inventory.
   function forks(){
@@ -149,25 +60,50 @@ export function ballGame(layout,seed=layout.epoch){
       if(belt.progress>=1)belt=null;
     }
     if(!transfer||Math.abs(t.speed)>.13)return;
-    const target=kind==='retrieve'?boxes[i]:room.fixed[i];
+    const slot=i-5,bay=Math.floor(slot/6),cell=slot%6;
+    const target=kind==='retrieve'?boxes[i]:kind==='belt'?room.fixed[4]:
+      slotAt(room.fixed[5+bay],cell);
     if(!target)return;
-    const slot=i-5,level=kind==='retrieve'?.102:kind==='belt'?.62:target.deck;
+    const level=kind==='retrieve'?.102:kind==='belt'?.62:target.deck;
     const point={x:t.x+reach*Math.sin(t.yaw),z:t.z+reach*Math.cos(t.yaw)};
     const err=t.yaw-target.yaw;
     if(distance(point,target)>.19||Math.abs(t.h-level)>.018)return;
     if(kind==='retrieve'){
       if(t.load||Math.abs(Math.sin(err*2))>.33||Math.hypot(target.vx,target.vz)>.48)return;
-      t.load={kind:'return',yaw:target.yaw-t.yaw};boxes.splice(i,1);picked++;
+      const reading=signal.task.scan;
+      if(!reading||reading.id!==target.parcel.id||reading.bay!==target.parcel.bay||
+         !shelves.some((v,k)=>!v&&Math.floor(k/6)===reading.bay))return;
+      carriedAt=play.spills;feedback(play,'Protect the load');
+      t.load={...target.parcel,reading,yaw:target.yaw-t.yaw};boxes.splice(i,1);picked++;
     }else if(kind==='supply'){
       if(t.load||!shelves[slot]||Math.cos(err)>-.98)return;
-      t.load={kind:'supply',bay:slot,orange:shelves[slot].kind==='return',yaw:Math.PI};shelves[slot]=null;
+      const parcel=shelves[slot];
+      if(!checkFit(target,point,parcel,kind)||!signal.task.scan||signal.task.scan.id!==parcel.id)return;
+      carriedAt=play.spills;feedback(play,'Protect the load');
+      t.load={...parcel,kind:'supply',slot,reading:signal.task.scan,orange:parcel.kind==='return',yaw:Math.PI};
+      shelves[slot]=null;
     }else if(kind==='belt'){
       if(t.load?.kind!=='supply'||belt||Math.cos(err)<.98)return;
       belt={...t.load,progress:0};t.load=null;delivered++;
+      if(carriedAt===play.spills)clean++;
+      feedback(play,carriedAt===play.spills?'Delivered safely':'Delivered after recovery');
     }else if(kind==='store'){
       if(t.load?.kind!=='return'||shelves[slot]||Math.cos(err)>-.98)return;
-      shelves[slot]={kind:'return',bay:slot};t.load=null;returned++;
+      if(t.load.bay!==bay||!checkFit(target,point,t.load,kind))return;
+      shelves[slot]={...t.load,kind:'return'};t.load=null;returned++;
     }
+  }
+  function checkFit(target,point,parcel,kind){
+    const {fit,slot,bay}=signal.task;
+    if(!fit||!parcel)return false;
+    const dx=point.x-target.x,dz=point.z-target.z;
+    const lateral=Math.abs(dx*Math.cos(target.yaw)-dz*Math.sin(target.yaw));
+    const a=target.yaw-bot.yaw;
+    const edge=side*(Math.abs(Math.cos(a))+Math.abs(Math.sin(a)))/2;
+    const cm=100*(opening-parcel.height-fit.lift);
+    const ok=cm>=3&&edge+lateral<slotWidth/2;
+    fitCheck={...fit,checked:cm,ok,kind,slot,bay,parcel:parcel.id};
+    return ok;
   }
   function moveTruck(){
     const t=bot,old=t.speed;
@@ -178,7 +114,7 @@ export function ballGame(layout,seed=layout.epoch){
     // Contact constraints belong to the physics engine. Never report object
     // coordinates, ground truth collisions or future events to watch().
     const task=signal.task;
-    const contact=rectangle(person.x,person.z,h).gap<.44||
+    const contact=workers(play).some(w=>rectangle(w.x,w.z,h).gap<.44&&rectangle(w.x,w.z,h).gap<rectangle(w.x,w.z,hull(t)).gap)||
       boxes.some((o,i)=>{
         if(task.insert&&task.kind==='retrieve'&&task.i===i)return false;
         if(!hitsBox(p,o,!!t.load))return false;
@@ -192,55 +128,50 @@ export function ballGame(layout,seed=layout.epoch){
     t.accel=(t.speed-old)/tick;
   }
   function update(){
-    steps++;age+=tick;
-    patrol();moveTruck();forks();
-    if(!hold){
-      const r=tile(bot.x,bot.z,1.36,1.96,bot.yaw,1.84);
-      const e=bounce(ball,tick,room,boxes,grip,r);
-      if(e){if(age>.7||e!=='floor')emit(e);if(e==='box')bumps++;else rebounds++}
-      if(person.intercept&&distance(person,ball)<.96&&ball.y<.62){
-        const yaw=bearing(person,ball)+(roll()-.5)*.78,speed=3.4+roll()*3.2;
-        person.intercept=false;person.speed=0;person.yaw=yaw;
-        ball.twist=(roll()-.5)*21;
-        ball.vx=Math.sin(yaw)*speed;ball.vz=Math.cos(yaw)*speed;
-        ball.vy=1.55+roll()*1.7;
-        person.kick=.39;person.kickYaw=yaw;lastKick=steps*tick;kicks++;quiet=0;emit('kick');
-      }
-      if(Math.hypot(ball.vx,ball.vz,ball.vy)>.075)quiet=0;
-    }
-    drift(boxes,tick,room,grip,[hull(bot),tile(person.x,person.z,.73,.73)]);
-    if(steps%12===0)signal=watch(sense(room,bot,boxes,person,hold?null:ball));
+    steps++;
+    grip=surfaces[(firstGrip+Math.floor(steps*tick/60))%3];
+    if(play.recovery||(!signal.drive&&signal.conflict))waited+=tick;
+    if(play.recovery){bot.speed=0;bot.accel=0}
+    else {moveTruck();forks()}
+    const a=Math.sin(bot.yaw),b=Math.cos(bot.yaw);
+    const load=bot.load&&{x:bot.x+reach*a,z:bot.z+reach*b,y:bot.h,height:bot.load.height,yaw:bot.yaw,vx:a*bot.speed,vz:b*bot.speed};
+    advancePlay(play,room,boxes,bot,load,grip,tick);
+    bot.recovering=play.recovery>0;
+    if(steps%12===0)signal=observe();
   }
   function step(seconds){
-    // The idle return uses elapsed time. Never accelerate motion after a hidden tab.
-    if(!hold&&Math.hypot(ball.vx,ball.vz,ball.vy)<.075&&ball.y<3)quiet+=seconds;
-    if(quiet>=returnAfter&&!hold)drop();
+    // Count real idle time even when the tab was hidden, without speeding up motion.
+    if(!play.hold&&play.quiet>0)play.quiet+=Math.max(0,seconds-.25);
+    if(play.quiet>=returnAfter&&!play.hold)drop();
     lag+=clamp(seconds,0,.25);
     while(lag>=tick-1e-9){update();lag-=tick}
     return frame();
   }
   function frame(){
-    const human=signal.human,walk={forecast:human,lead:human[3],worker:person,reason:signal.reason,rate:bot.speed};
+    const people=workers(play).map(worker=>{
+      const forecast=signal.tracks[worker.id]?.path;
+      return {worker,forecast,lead:forecast?.[3]};
+    });
+    const walk={...people.find(p=>p.worker===play.worker),people,reason:signal.reason,rate:bot.speed};
     const cargo=[bot.x+Math.sin(bot.yaw)*reach,bot.h,bot.z+Math.cos(bot.yaw)*reach];
-    return {pose:{...bot,walk,cargo,shelves,beltParcel:belt},ball,signal,boxes,room,event,age,serial,
-      delivered,returned,picked,kicks,drops,bumps,rebounds,grip,quiet,hold,time:steps*tick};
+    return {...play,pose:{...bot,walk,cargo,shelves,beltParcel:belt,play},signal,boxes,room,
+      delivered,clean,returned,picked,waited,fitCheck,grip,time:steps*tick};
   }
-  drop();
-  signal=watch(sense(room,bot,boxes,person,ball));
-  return {step,frame,drop,near,
+  signal=observe();
+  return {step,frame,drop,near:()=>near(play,room,boxes,bot),
     hold(p){
-      if(hold)p=dragBall(room,ball,p);
+      if(play.hold)p=dragBall(room,play.ball,p);
       if(!available(room,p,radius-.001))return false;
-      hold=true;quiet=0;ball=orb(p.x,p.z);return true;
+      holdBall(play,p);return true;
     },
-    release(v){if(hold)drop(ball,v)},
-    setGrip(value){grip=clamp(value,.65,1.23)},
+    release(v){if(play.hold)drop(play.ball,v)},
     edit(next){
+      const {hold,ball}=play;
       for(const b of next){
-        if(!available(room,b,.615)||rectangle(b.x,b.z,hull(bot)).gap<.69||distance(b,person)<1.06||
+        if(!available(room,b,.615)||rectangle(b.x,b.z,hull(bot)).gap<.69||workers(play).some(w=>distance(b,w)<1.06)||
           (!hold&&ball.y<1.18&&rectangle(ball.x,ball.z,crate(b)).gap<radius))return false;
       }
-      boxes.splice(0,boxes.length,...next.map(o=>({...o,vx:0,vz:0,omega:0})));
+      boxes.splice(0,boxes.length,...tagCartons(layout.epoch,next.map(o=>({...o,track:o.track??++serial,vx:0,vz:0,omega:0}))));
       return true;
     }
   };

@@ -1,7 +1,7 @@
 import {distanceToTruck,pilot,relocate,advancePilot,rehearsal,workerFrame} from './crossing.mjs';
 import {aisle,turnZ,pathPoint} from './fulfillment.mjs';
 
-export const barrier=()=>Array.from({length:7},(_,i)=>({x:(i-3)*1.95,z:-18.1,yaw:0}));
+export const barrier=(z=-18.1)=>Array.from({length:7},(_,i)=>({x:(i-3)*1.95,z,yaw:0}));
 // The controller can change lanes on either apron. Don't execute a turn
 // inside the crossing, alongside a carton or with forks inside a shelf.
 export function apron(pose){

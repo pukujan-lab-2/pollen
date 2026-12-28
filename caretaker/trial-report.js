@@ -1,3 +1,4 @@
+import {slotName} from './slots.mjs';
 import {labels} from './fulfillment.mjs';
 
 const $=id=>document.getElementById(id);
@@ -34,7 +35,13 @@ export function report(page,number,select){
     '<p>'+reasons[row.reason]+'</p><small class="scrollHint">More measurements ↓</small>'+
     '<div class="trialData">'+metric('Replay','<span id="motionStep"></span>')+
       metric('Truck X / Z / lift (m)','<span id="trackingXYZ"></span>')+'</div>'+
-    '<h3>Inspector crossing</h3><p>Pip picks a route. JEPA estimates where the inspector will be in one second. The controller checks ten times a second whether to slow down or stop.</p><div class="trialData">'+
+    (q.fit?'<h3>Will the carton fit?</h3><div class="trialData">'+
+      metric('Bay · slot',bay+' · '+slotName(q.slot))+
+      metric('Carton height',cm(q.parcel.height))+metric('Chosen lift',cm(q.fit.lift))+
+      metric('Predicted headroom',q.fit.cm.toFixed(1)+' cm')+
+      metric('Geometric check',q.fit.checked.toFixed(1)+' cm')+
+      '</div><p>Three lower slots and three upper slots. The model compares five lift heights. A taller carton leaves less room under the beam.</p>':'')+
+    '<h3>Inspector crossing</h3><p>Pip picks a route. JEPA estimates where each inspector will be in one second. The controller checks ten times a second whether to slow down or stop.</p><div class="trialData">'+
     metric('Controller','<span id="walkAction"></span>')+
     metric('Now · X / Z (m)','<span id="walkNow"></span>')+
     metric('In 1 s · X / Z (m)','<span id="walkNext"></span>')+
@@ -58,7 +65,7 @@ export function report(page,number,select){
 }
 export function track(pose){
   const w=pose.walk;
-  $('walkAction').textContent=({blocked:'No clear lane',guard:'Safety stop',slow:'Predicted crossing · slow',yield:'Predicted crossing · stop'})[w.reason]??'Following route';
+  $('walkAction').textContent=({recover:'Recovering load',ball:'Ball crossing',blocked:'No clear lane',guard:'Safety stop',slow:'Predicted crossing · slow',yield:'Predicted crossing · stop'})[w.reason]??'Following route';
   const floorPosition=v=>v.x.toFixed(2)+' / '+v.z.toFixed(2);
   $('walkNow').textContent=floorPosition(w.worker);
   $('walkNext').textContent=floorPosition(w.lead);

@@ -1,4 +1,6 @@
 import {T,V,pi} from '../src/kit.js';
+import {codeName} from './slots.mjs';
+import {parts} from './grid.mjs';
 import {waypoints} from './fulfillment.mjs';
 
 const $=id=>document.getElementById(id);
@@ -22,9 +24,9 @@ export function truckHUD(objects){
     ctx.strokeRect(-8.4,-28.8,16.8,17.3);
     for(const o of objects){
       const {node,kind,bay}=o;
-      if(!node.visible||kind==='load')continue;
+      if(!node.visible||kind==='load'||kind==='slot'||kind==='worker')continue;
       ctx.save();ctx.translate(node.position.x,node.position.z);ctx.rotate(-node.rotation.y);
-      ctx.fillStyle=kind==='rack'&&bay!==(p.signal?'ABCD'[p.signal.task.i-5]:row.bay)?'#597692':colors[kind];
+      ctx.fillStyle=kind==='rack'&&bay!==(p.signal?'ABCD'[p.signal.task.bay]:row.bay)?'#597692':colors[kind];
       const [w,,d]=o.size;ctx.fillRect(-w/2,-d/2,w,d);ctx.restore();
     }
     ctx.beginPath();ctx.moveTo(0,-14.7);
@@ -34,12 +36,13 @@ export function truckHUD(objects){
     }else for(const [x,z] of waypoints(row.trial))ctx.lineTo(x,z);
     ctx.strokeStyle=p.walk?.reason==='blocked'?'#ff7b6b':'#69ffe8';ctx.lineWidth=.16;ctx.setLineDash([.32,.23]);ctx.stroke();ctx.setLineDash([]);
     if(p.walk){
-      const {worker:w,lead}=p.walk;
       ctx.fillStyle=ctx.strokeStyle=colors.worker;
+      for(const {worker:w,lead} of p.walk.people??[p.walk]){
       ctx.beginPath();ctx.arc(w.x,w.z,.41,0,pi*2);ctx.fill();
       if(lead){
         ctx.beginPath();ctx.moveTo(w.x,w.z);ctx.lineTo(lead.x,lead.z);ctx.stroke();
         ctx.beginPath();ctx.arc(lead.x,lead.z,.34,0,pi*2);ctx.stroke();
+      }
       }
       if(p.signal?.path.length){
         ctx.strokeStyle=colors.ball;ctx.beginPath();
@@ -64,13 +67,8 @@ export function truckHUD(objects){
     minimap(pose,row,direction,half);
     panel.hidden=!enabled;if(!enabled)return;
     screen.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-    let nearest,range=Infinity,index=-1;
-    const compact=w<530&&objects.filter(o=>o.kind==='box'&&o.node.visible).length>3;
-    if(compact)for(const o of objects){
-      if(o.kind!=='box'||!o.node.visible)continue;
-      const d=Math.hypot(pose.x-o.node.position.x,pose.z-o.node.position.z);
-      if(d<range){range=d;nearest=o}
-    }
+    const compact=w<530;
+    const focusBox=pose.signal&&['retrieve','scan'].includes(pose.signal.task.kind)?pose.signal.task.i:pick;
     const occupied=[];
     if(pose.signal&&pose.signal.path.length&&!pose.signal.settled){
       for(const q of pose.signal.path){
@@ -81,8 +79,12 @@ export function truckHUD(objects){
     const loaded=pose.signal?!!pose.load:['lift','carry'].includes(pose.phase)||pose.phase==='lower'&&pose.z<-13;
     for(let i=0;i<objects.length;i++){
       const o=objects[i],{el,label}=tags[i],{node,kind,size}=o;
-      const skipLabel=pose.signal&&kind==='box'&&(!compact||o!==nearest)||compact&&kind==='box'&&++index!==pick&&o!==nearest;
-      const targetBay=pose.signal?'ABCD'[kind==='load'?pose.load?.bay:pose.signal.task.i-5]:row.bay;
+      if(kind==='slot'){el.hidden=true;continue}
+      const box=kind==='box'&&pose.signal?.map.boxes.find(b=>b.i===o.index);
+      const scan=box?.scan;
+      const skipLabel=compact&&(kind==='box'&&o.index!==focusBox||kind==='rack'||kind==='worker'&&pose.signal)||
+        kind==='worker'&&(pose.walk?.people?.length??1)>1&&o.index!==pose.play?.worker.id;
+      const targetBay=pose.signal?'ABCD'[kind==='load'?pose.load?.bay:pose.signal.task.bay]:row.bay;
       if(!node.visible||pose.signal&&kind==='rack'&&pose.signal.task.kind==='retrieve'||o.bay&&o.bay!==targetBay||kind==='load'&&!loaded||
           kind==='rack'&&(loaded||['belt','ready','park','lower'].includes(pose.phase))){
         el.hidden=true;continue;
@@ -105,9 +107,12 @@ export function truckHUD(objects){
       el.style.width=Math.round(r-l)+'px';el.style.height=Math.round(b-t)+'px';
       if(skipLabel){label.hidden=true;continue}
       const distance=Math.hypot(pose.x-node.position.x,pose.z-node.position.z);
-      const text=o.name+' · '+(kind==='load'?Math.round(pose.h*100)+' cm up':distance.toFixed(1)+' m');
+      const cargo=node.userData.parcel;
+      const text=kind==='load'&&cargo?parts[cargo.bay]+' · '+Math.round(cargo.height*100)+' cm':
+        pose.signal&&kind==='box'?(scan?codeName(scan)+' · '+parts[scan.bay]:'?? · '+distance.toFixed(1)+' m'):
+        o.name+' · '+(kind==='load'?Math.round(pose.h*100)+' cm up':distance.toFixed(1)+' m');
       if(label.textContent!==text)label.textContent=text;
-      const lw=w<500?92:108;
+      const lw=Math.max(w<500?92:108,text.length*(w<500?6.3:7.5)+15);
       const left=limit((l+r-lw)/2,6,w-lw-6);
       const top=[t-21,b+3,t+3].find(v=>v>=(h<395?39:w<640?84:52)&&v<h-40&&
         !(v>h-150&&left+lw>w-154)&&!occupied.some(a=>Math.abs(a.left-left)<lw&&Math.abs(a.top-v)<22));

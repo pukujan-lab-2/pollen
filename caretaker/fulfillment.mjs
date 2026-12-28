@@ -1,9 +1,11 @@
 // All routes are relative to their own warehouse. World coordinates are only
 // used in the renderer. Each local unit is a metre. The forks face +Z at rest.
+import {reach} from './slots.mjs';
+export {reach};
 import {parts} from './grid.mjs';
 import {advance,duration} from './dynamics.mjs';
 export const bays=parts.map((part,i)=>({part,bay:'ABCD'[i],x:[-6,-3,3,6][i]}));
-export const pickup=[2,-10],aisle=-14.7,shelfZ=-17.55,beltZ=-12.35,hatchZ=-10.82,reach=1.2;
+export const pickup=[2,-10],aisle=-14.7,shelfZ=-17.55,beltZ=-12.35,hatchZ=-10.82;
 export const deepZ=-26.95,turnZ=-23.65;
 export const labels={
   forecast:'Testing the approach',align:'Lining up the forks',contact:'Checking alignment',insert:'Sliding under the box',
@@ -15,14 +17,14 @@ const routes=new WeakMap();
 export function dockingPoint(bay,trial,offset=[0,0,0]){
   const slot=bays.find(b=>b.bay===bay);
   const a=(trial?.angle??0)*Math.PI/180;
-  const px=trial?.rackX??slot.x*(trial?.width??100)/100;
-  const pz=trial?.rackX==null?shelfZ:deepZ;
+  const px=trial?.faceX??trial?.rackX??slot.x*(trial?.width??100)/100;
+  const pz=trial?.rackX==null?shelfZ:trial.faceZ??deepZ;
   const d=(trial?2.16:reach)+offset[1]/100;
   return {x:px+Math.cos(a)*offset[0]/100+Math.sin(a)*d,z:pz+Math.cos(a)*d-Math.sin(a)*offset[0]/100,
     yaw:Math.sign(px)*Math.PI+a,h:((trial?.height??31)+offset[2])/100};
 }
 export const strip=aisle-turnZ;
-export const dockX=q=>q.rackX+(turnZ-deepZ)*Math.tan(q.angle*Math.PI/180);
+export const dockX=q=>(q.faceX??q.rackX)+(turnZ-(q.faceZ??deepZ))*Math.tan(q.angle*Math.PI/180);
 export const curve=t=>t*t*(3-2*t);
 export function pathPoint(q,z){
   const t=Math.max(0,Math.min(1,(aisle-z)/strip)),bend=q.bend??0;
@@ -34,7 +36,7 @@ export function waypoints(q){
     const z=aisle-strip*i/12;
     points.push([pathPoint(q,z).x,z]);
   }
-  return [...points,[dockX(q),turnZ],[q.rackX,deepZ]];
+  return [...points,[dockX(q),turnZ],[q.faceX??q.rackX,q.faceZ??deepZ]];
 }
 function route(lift){
   const {bay,trial}=lift;
@@ -94,11 +96,11 @@ function route(lift){
   }else if(!trial||trial.outcome==='aligned'){
     if(!loaded){
       if(trial)add('insert',.88,head);
-      add('lift',.9,{h:trial?h+.19:.92});
+      add('lift',.9,{h:trial?h+(trial.fit?.lift??.19):.92});
       if(detour){
         const alignX=dockX(trial);
         add('carry',.94,{x:alignX,z:turnZ},true);
-        add('carry',.54,{yaw:Math.sign(exit-alignX)*Math.PI/2});
+        add('carry',.54,{yaw:Math.sign(exit-alignX)*Math.PI/2,h:.81});
         add('carry',Math.max(.26,Math.abs(alignX-exit)/3),{x:exit});
       }
     }
@@ -149,9 +151,9 @@ export function liftPose(lift,now){
   if(!lift.resume&&q?.blockedZ!=null&&phase==='drive'&&z<=q.blockedZ){
     const stop=q.blockedZ===aisle?{x:0,angle:-Math.PI}:pathPoint(q,q.blockedZ);
     return {x:stop.x,z:q.blockedZ,yaw:Math.PI+stop.angle,h:.31,travel:0,phase:'blocked',belt:0,
-      cargo:[q.rackX,shelf.h,deepZ],remaining:0,progress:1};
+      cargo:[q.faceX??q.rackX,shelf.h,q.faceZ??deepZ],remaining:0,progress:1};
   }
-  const cargo=['drive','forecast','align','contact','insert','impact','short','retry'].includes(phase)?[q?.rackX??shelf.x,shelf.h,q?.rackX==null?shelfZ:deepZ]:
+  const cargo=['drive','forecast','align','contact','insert','impact','short','retry'].includes(phase)?[q?.faceX??q?.rackX??shelf.x,shelf.h,q?.rackX==null?shelfZ:q.faceZ??deepZ]:
     onForks?[x+reach*Math.sin(yaw),h,z+reach*Math.cos(yaw)]:[2,.62,beltZ+(hatchZ-beltZ)*belt];
   return {x,z,yaw,h,travel:lerp('travel'),cargo,phase,belt,remaining:to.t-elapsed,progress:t};
 }

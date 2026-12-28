@@ -1,8 +1,8 @@
-export {ballGame} from './ball-game.mjs';
 import weights from './aisle-weights.mjs';
 import {predictor} from './forecaster.mjs';
 import {scan,coast,motorInput,shiftFor,layoutPeriod} from './dynamics.mjs';
 import {aisle,turnZ,strip,dockX,pathPoint,bays,timing,trialSeconds,liftPose,visibleRoutes} from './fulfillment.mjs';
+import {across,dispatchSlot} from './slots.mjs';
 import {lock,measure} from './dispatch.mjs';
 const aislePredictor=predictor(weights);
 export const routeModel='aisle-jepa-2',margin=.16;
@@ -120,6 +120,27 @@ export function book(layout,bay){
   if(!pages){pages=new Map();cache.set(layout,pages)}
   if(!pages.has(bay))pages.set(bay,batch(layout,bay));
   return pages.get(bay);
+}
+// Automatic layouts keep a route to each bay where possible. A viewer's
+// private edit is never rerolled, including a completely blocked floor.
+export function sharedShift(epoch){
+  let best,score=-1;
+  for(let i=0;i<96;i++){
+    const layout=shiftFor(epoch,i);
+    const depths=layout.debris.map(b=>b.z);
+    if(i<80&&Math.max(...depths)-Math.min(...depths)<6.5)continue;
+    // Reject an obstructed turning point before evaluating all forty
+    // routes. Every route to that rack must use this exact turning point.
+    if(best&&layout.rackX.some((rackX,k)=>{
+      const angle=layout.angle[k],u=across(dispatchSlot(layout.epoch,k));
+      const x=dockX({rackX,angle})+u/Math.cos(angle*Math.PI/180);
+      return layout.debris.some(b=>Math.hypot(x-b.x,turnZ-b.z)<2.49+margin);
+    }))continue;
+    const open=bays.filter(({bay})=>book(layout,bay).best).length;
+    if(open>score){best=layout;score=open}
+    if(open===4)break;
+  }
+  return best??shiftFor(epoch);
 }
 export function optionsFor(layout,bay){
   return book(layout,bay).runs.filter(r=>r.safe).sort((a,b)=>a.seconds-b.seconds||b.trial.gap-a.trial.gap).map(r=>({
