@@ -48,12 +48,12 @@ export function patrol(scene,objects){
     prediction.visible=!!walk?.lead;
     if(!walk)return;
     const {worker:w,forecast,lead}=walk;
-    worker.position.set(w.x,0,w.z);worker.rotation.y=w.yaw;
+    worker.position.set(w.x,0,w.z);worker.rotation.y=w.kick>0?w.kickYaw:w.yaw;
     const angle=w.travel*4.65,amount=Math.min(1,w.speed);
     body.position.y=.035*Math.abs(Math.sin(angle))*amount;
     for(const {arm,leg,side} of limbs){
       const swing=side*.46*Math.sin(angle)*amount;
-      leg.rotation.x=swing;arm.rotation.x=-swing*.7-(side>0?.58:.07);
+      leg.rotation.x=w.kick>0&&side===1?-1.19*Math.sin(w.kick/.39*Math.PI):swing;arm.rotation.x=-swing*.7-(side>0?.58:.07);
     }
     if(lead){
       marker.position.set(lead.x,.163,lead.z);

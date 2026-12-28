@@ -3,8 +3,8 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- page metadata -->
 <link rel="icon" type="image/svg+xml" href="/pollen.svg">
-<link rel="stylesheet" href="/style.css?v=warehouse2d1">
-<script defer src="/app.js?v=warehouse2d1"></script></head>
+<link rel="stylesheet" href="/style.css?v=airdrop1">
+<script defer src="/app.js?v=airdrop1"></script></head>
 <body data-mode="map">
 <main id="lab">
   <section id="aboutPollen" aria-label="About this simulation">
@@ -71,6 +71,7 @@
         <button id="trackObjects" aria-label="Simulation labels" title="Show simulated object positions and distance from the truck" aria-pressed="true"><i data-icon="optics"></i><span>Labels</span></button>
       </div>
       <div id="walkStatus"></div>
+      <button id="undoCrate" hidden><i data-icon="undo"></i>Undo move</button>
       <div id="pathKey"><span>Inspector in 1 s</span><span id="priorKey" hidden>Previous path</span></div>
       <div id="floorTools" role="group" aria-label="Edit boxes in your own copy" hidden>
         <button id="addCrate" aria-label="Add box" title="Add box"><i data-icon="plus"></i>Box</button>
@@ -84,14 +85,42 @@
       <span id="simClock"></span><span id="bayLabel"></span>
     </div>
     <div id="forkBar" class="glass">
-      <button id="allTrials" hidden><i data-icon="grid"></i>All rooms</button>
+      <button id="allTrials" title="Back to all rooms" aria-label="All rooms" hidden><i data-icon="grid"></i><span>All rooms</span></button>
       <button id="forkCam" title="Switch between the cab and overhead view" aria-pressed="false" hidden><i data-icon="video"></i><span>Fork view</span></button>
       <button id="reportToggle" title="Trial report" aria-controls="trialSummary" aria-expanded="false"><i data-icon="report"></i><span>Trial report</span></button>
-      <button id="changeLayout" title="Try a different layout in your own copy"><i data-icon="reset"></i><span>Next layout</span></button>
+      <button id="changeLayout" title="Try a different layout in your own copy"><i data-icon="shuffle"></i><span>Next layout</span></button>
+      <button id="dropBall" title="Drop a ball in your own sensor test" aria-pressed="false"><i data-icon="ball"></i><span>Drop ball</span></button>
       <button id="editFloor" aria-controls="floorTools" title="Move boxes on your own copy"><i data-icon="move"></i><span>Move a box</span></button>
     </div>
     <aside id="trialSummary" class="glass" aria-label="Trial report" hidden>
       <div class="row"><h2>Trial report</h2><button id="dismissReport" aria-label="Close trial report" class="icon"><i data-icon="x"></i></button></div>
+      <div id="ballReport" hidden>
+        <h3>One-second prediction error</h3>
+        <p id="orbCount"></p>
+        <canvas id="orbGraph" width="580" height="158" aria-label="Recent position errors for JEPA and baseline physics"></canvas>
+        <div class="comparison"><span>JEPA + impacts<b id="orbJEPA"></b></span><span>Physics only<b id="orbPhysics"></b></span></div>
+        <p>Lower is better. Both predict from the same sensor readings. Each dot measures how far off the ball was one second later.</p>
+        <h3>Floor grip</h3>
+        <div id="floorGrip"><button data-grip=".67">Slippery</button><button data-grip="1">Normal</button><button data-grip="1.23">Grippy</button></div>
+        <p>The simulator keeps grip hidden from the driver. You can change it during a run.</p>
+        <div class="comparison"><span>Ball height<b id="orbHeight"></b></span><span>Ball speed<b id="orbSpeed"></b></span></div>
+        <h3>Where will it go?</h3>
+        <p>The truck shuttles between the dock and the far side. The yellow dots show the next 3 seconds. The forklift updates them ten times a second. A sudden kick can change the whole path.</p>
+        <div class="trialData">
+          <div><span>Controller</span><b id="orbDecision"></b></div>
+          <div><span>Ball tracking</span><b id="orbTrack"></b></div>
+          <div><span>Next 1 s · X / Y / Z (m)</span><b id="orbNext"></b></div>
+          <div><span>Kicks · box hits</span><b id="orbKicks"></b></div>
+        </div>
+        <details><summary>Inside the sensors</summary>
+          <div class="trialData">
+            <div><span>Visible tags · LiDAR rays</span><b id="orbSensors"></b></div>
+            <div><span>Wheels · IMU</span><b id="orbOdo"></b></div>
+            <div><span>Positions predicted</span><b id="orbChecks"></b></div>
+          </div>
+          <p>Four simulated cameras read markers. Range beams measure depth. Wheel travel and heading place detections on a local map. The model sees three recent ball readings. It learned from 76,000 simulated examples of flight, ground bounces and rolling. Geometry handles wall and carton impacts. The physics baseline uses fixed gravity, bounce and rolling resistance. The truck slows when it loses sight of the ball.</p>
+        </details>
+      </div>
       <div id="trialRows"></div><div id="reading"></div>
     </aside>
   </div>

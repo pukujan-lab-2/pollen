@@ -1,0 +1,103 @@
+// Metres. Y is the height above the floor. Rectangles use the Three.js yaw convention.
+export const radius=.31, g=9.81, clamp=(n,a,b)=>Math.max(a,Math.min(n,b));
+export const distance=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
+export const tile=(x,z,w,d,yaw=0,h=3)=>({x,z,w:w/2,d:d/2,yaw,h});
+export function boundaries(layout){
+  const edge=.0799*layout.width,low=-28.55,high=-11.66;
+  const walls=[tile(-edge-.25,-20,.5,20),tile(edge+.25,-20,.5,20),tile(0,low-.25,20,.5),tile(0,high+.25,20,.5)];
+  const fixed=[...walls,tile(2,-12.41,1.52,1.57,0,1.88)];
+  layout.rackX.forEach((x,i)=>fixed.push(tile(x,-26.95,2.75,1.39,layout.angle[i]*Math.PI/180,3.17)));
+  return {edge,low,high,fixed};
+}
+export const crate=o=>tile(o.x,o.z,.90,.84,o.yaw,.86);
+export function rectangle(x,z,r){
+  const c=Math.cos(r.yaw),s=Math.sin(r.yaw),a=x-r.x,b=z-r.z,u=c*a-s*b,v=s*a+c*b;
+  let dx=u-clamp(u,-r.w,r.w),dz=v-clamp(v,-r.d,r.d);
+  let gap=Math.hypot(dx,dz);
+  if(gap){dx/=gap;dz/=gap}
+  else if(Math.abs(u)-r.w>Math.abs(v)-r.d){dx=Math.sign(u)||1;gap=Math.abs(u)-r.w}
+  else {dz=Math.sign(v)||1;gap=Math.abs(v)-r.d}
+  return {x:dx*c+dz*s,z:dz*c-dx*s,gap};
+}
+export function available(room,p,r){
+  return Math.abs(p.x)+r<room.edge&&p.z-r>room.low&&p.z+r<room.high&&room.fixed.slice(4).every(o=>rectangle(p.x,p.z,o).gap>r);
+}
+export function orb(x,z,vx=0,vz=0,y=3.75,vy=0){
+  return {x,y,z,vx,vy,vz,spinX:0,spinZ:0};
+}
+export function roll(b,dt,grip){
+  const airborne=b.y>radius+.00001||b.vy>0;
+  let hit=false;
+  if(airborne){
+    b.y+=b.vy*dt-g*dt*dt/2;b.vy-=g*dt;
+    if(b.y<=radius){
+      b.y=radius;hit=b.vy<-.92;b.vy=b.vy<-.55?-b.vy*.65:0;
+      b.vx*=.945;b.vz*=.945;
+    }
+  }
+  const v=Math.hypot(b.vx,b.vz),drag=airborne?.044*v:grip*(.74+.088*v);
+  const factor=v?Math.max(0,1-dt*drag/v):0;
+  b.x+=b.vx*dt*(1+factor)*.5;b.z+=b.vz*dt*(1+factor)*.5;
+  b.vx*=factor;b.vz*=factor;
+  b.spinX+=b.vz*dt/radius;b.spinZ-=b.vx*dt/radius;
+  return hit;
+}
+// Resolve top and side impacts separately. A high ball can pass over a box.
+export function impact(b,r,box,previousY){
+  const n=rectangle(b.x,b.z,r);
+  if(n.gap>=radius||b.y-radius>=r.h)return;
+  if(previousY>=r.h+radius-.002&&b.vy<0){
+    b.y=r.h+radius;b.vy=-b.vy*.53;
+    if(b.vy<.36){b.vy=0;b.vx+=n.x*.015;b.vz+=n.z*.015}
+    return 'top';
+  }
+  const overlap=radius-n.gap+.0001;
+  b.x+=n.x*overlap;b.z+=n.z*overlap;
+  const rel=(b.vx-(box?.vx||0))*n.x+(b.vz-(box?.vz||0))*n.z;
+  if(rel>=0)return;
+  // The cartons are empty, light props. Transfer a share of the normal impulse.
+  const impulse=-rel*(box?1.6/1.42:1.78);
+  b.vx+=impulse*n.x;b.vz+=impulse*n.z;
+  if(box){
+    box.vx=(box.vx||0)-impulse*.42*n.x;box.vz=(box.vz||0)-impulse*.42*n.z;
+    box.omega=(box.omega||0)+((b.x-r.x)*n.z-(b.z-r.z)*n.x)*impulse*.53;
+  }
+  return rel<-.4?(box?'box':'wall'):null;
+}
+function slide(a,n,depth,other){
+  if(depth<=0)return;
+  const f=other ? .5 : 1;
+  a.x+=n.x*depth*f;a.z+=n.z*depth*f;
+  if(other){other.x-=n.x*depth*f;other.z-=n.z*depth*f}
+  const rel=(a.vx-(other?.vx||0))*n.x+(a.vz-(other?.vz||0))*n.z;
+  if(rel>=0)return;
+  const j=-1.38*rel*f;
+  a.vx+=j*n.x;a.vz+=j*n.z;
+  if(other){other.vx=(other.vx||0)-j*n.x;other.vz=(other.vz||0)-j*n.z}
+}
+export function drift(boxes,dt,room,grip,obstacles=[]){
+  for(const o of boxes){
+    if(!o.vx&&!o.vz&&!o.omega)continue;
+    o.vx??=0;o.vz??=0;
+    o.x+=o.vx*dt;o.z+=o.vz*dt;o.yaw+=(o.omega||0)*dt;
+    const f=Math.max(0,1-2.55*grip*dt/(Math.hypot(o.vx,o.vz)||.0001));
+    o.vx*=f;o.vz*=f;o.omega=(o.omega||0)*Math.exp(-4*dt);if(Math.abs(o.omega)<.018)o.omega=0;
+    for(const r of [...room.fixed,...obstacles]){
+      const n=rectangle(o.x,o.z,r);
+      slide(o,n,.618-n.gap);
+    }
+    for(const q of boxes){
+      if(q===o)continue;
+      const d=distance(o,q);
+      if(d&&d<1.24)slide(o,{x:(o.x-q.x)/d,z:(o.z-q.z)/d},1.24-d,q);
+    }
+  }
+}
+export function bounce(b,dt,room,boxes,grip,truck=null){
+  const y=b.y;
+  let event=roll(b,dt,grip)?'floor':null;
+  for(const obj of room.fixed)event=impact(b,obj,null,y)||event;
+  for(const box of boxes)event=impact(b,crate(box),box,y)||event;
+  if(truck&&impact(b,truck,null,y))event='truck';
+  return event;
+}

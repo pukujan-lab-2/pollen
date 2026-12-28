@@ -1,3 +1,4 @@
+import {boundaries,available} from './arena.mjs';
 import {pathPoint} from './fulfillment.mjs';
 import {V,T,group,box} from '../src/kit.js';
 import {barrier} from './reroute.mjs';
@@ -25,9 +26,9 @@ export function floorEditor(grid,scene,change){
     $('addCrate').disabled=debris.length>=7;
   }
   function update(i,x,z){
-    const edge=active.width*.080-1.05;
-    x=clamp(x,-edge,edge);z=clamp(z,-24.15,-14.1);
-    if(!free(x,z,i))return;
+    const room=boundaries(active),edge=room.edge-.65;
+    x=clamp(x,-edge,edge);z=clamp(z,room.low+.65,room.high-.65);
+    if(!free(x,z,i)||!available(room,{x,z},.62))return;
     commit(active.debris.map((o,j)=>j===i?{...o,x,z}:o),i);
   }
   const handles=Array.from({length:7},(_,i)=>{
@@ -73,7 +74,7 @@ export function floorEditor(grid,scene,change){
   return {
     start(layout){
       if(layout!==active){
-        active=layout;pick=0;
+        active=layout;pick=Math.min(pick,active.debris.length-1);
         $('removeCrate').disabled=active.debris.length<=1;
         $('addCrate').disabled=active.debris.length>=7;
       }

@@ -1,3 +1,4 @@
+export {ballGame} from './ball-game.mjs';
 import weights from './aisle-weights.mjs';
 import {predictor} from './forecaster.mjs';
 import {scan,coast,motorInput,shiftFor,layoutPeriod} from './dynamics.mjs';

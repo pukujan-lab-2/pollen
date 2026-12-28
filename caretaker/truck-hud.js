@@ -2,7 +2,7 @@ import {T,V,pi} from '../src/kit.js';
 import {waypoints} from './fulfillment.mjs';
 
 const $=id=>document.getElementById(id);
-const colors={worker:'#ff9ac5',box:'#ffb05e',rack:'#74dbff',load:'#67ffcb',cart:'#ffe987'};
+const colors={ball:'#eaff55',worker:'#ff9ac5',box:'#ffb05e',rack:'#74dbff',load:'#67ffcb',cart:'#ffe987'};
 const signs=[-1,1],point=V(),clip=new T.Matrix4(),screen=new T.Matrix4();
 const limit=(x,a,b)=>Math.max(a,Math.min(x,b));
 
@@ -28,14 +28,24 @@ export function truckHUD(objects){
       const [w,,d]=o.size;ctx.fillRect(-w/2,-d/2,w,d);ctx.restore();
     }
     ctx.beginPath();ctx.moveTo(0,-14.7);
-    for(const [x,z] of waypoints(row.trial))ctx.lineTo(x,z);
+    if(p.signal){
+      ctx.moveTo(p.x,p.z);
+      for(const a of p.signal.route)ctx.lineTo(a.x,a.z);
+    }else for(const [x,z] of waypoints(row.trial))ctx.lineTo(x,z);
     ctx.strokeStyle=p.walk?.reason==='blocked'?'#ff7b6b':'#69ffe8';ctx.lineWidth=.16;ctx.setLineDash([.32,.23]);ctx.stroke();ctx.setLineDash([]);
     if(p.walk){
       const {worker:w,lead}=p.walk;
       ctx.fillStyle=ctx.strokeStyle=colors.worker;
       ctx.beginPath();ctx.arc(w.x,w.z,.41,0,pi*2);ctx.fill();
-      ctx.beginPath();ctx.moveTo(w.x,w.z);ctx.lineTo(lead.x,lead.z);ctx.stroke();
-      ctx.beginPath();ctx.arc(lead.x,lead.z,.34,0,pi*2);ctx.stroke();
+      if(lead){
+        ctx.beginPath();ctx.moveTo(w.x,w.z);ctx.lineTo(lead.x,lead.z);ctx.stroke();
+        ctx.beginPath();ctx.arc(lead.x,lead.z,.34,0,pi*2);ctx.stroke();
+      }
+      if(p.signal?.path.length){
+        ctx.strokeStyle=colors.ball;ctx.beginPath();
+        for(const a of p.signal.path)ctx.lineTo(a.x,a.z);
+        ctx.stroke();
+      }
     }
     ctx.translate(p.x,p.z);
     if(direction!=null){
@@ -62,11 +72,17 @@ export function truckHUD(objects){
       if(d<range){range=d;nearest=o}
     }
     const occupied=[];
+    if(pose.signal&&pose.signal.path.length&&!pose.signal.settled){
+      for(const q of pose.signal.path){
+        point.set(q.x,q.y+.08,q.z).project(camera);
+        if(point.z>=-1&&point.z<=1)occupied.push({left:(point.x+1)*w/2-48,top:(1-point.y)*h/2-10});
+      }
+    }
     const loaded=['lift','carry'].includes(pose.phase)||pose.phase==='lower'&&pose.z<-13;
     for(let i=0;i<objects.length;i++){
       const o=objects[i],{el,label}=tags[i],{node,kind,size}=o;
-      const skipLabel=compact&&kind==='box'&&++index!==pick&&o!==nearest;
-      if(!node.visible||o.bay&&o.bay!==row.bay||kind==='load'&&!loaded||
+      const skipLabel=pose.signal&&kind==='box'&&(!compact||o!==nearest)||compact&&kind==='box'&&++index!==pick&&o!==nearest;
+      if(!node.visible||pose.signal&&kind==='rack'||o.bay&&o.bay!==row.bay||kind==='load'&&!loaded||
           kind==='rack'&&(loaded||['belt','ready','park','lower'].includes(pose.phase))){
         el.hidden=true;continue;
       }

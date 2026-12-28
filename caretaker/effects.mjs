@@ -218,7 +218,7 @@ export function effects(button,icon,notify){
       return;
     }
     if(s!==prev){
-      const name=cue(prev,s);
+      const name=s.ballCue||cue(prev,s);
       if(name){
         const pitch=name==='pack'?1-.037*(s.hand?.parts?.length??1):name==='place'?1+.044*s.bench.length:1;
         play(name,false,pitch);

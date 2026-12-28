@@ -303,7 +303,7 @@ export function depot(scene,twin,objects){
     path(elapsed>=4&&pose?.walk?.reason!=='blocked'?trial:null,pose?.phase==='blocked');
     // Preserve the original approach view for historical checkpoints.
     let vehicle=pose;
-    if(twin&&trial?.lane==null){
+    if(twin&&!pose?.signal&&trial?.lane==null){
       vehicle=null;
       if(trial){
         const blend=Math.min(1,Math.max(0,(now-lift.started-.36)/1.64));

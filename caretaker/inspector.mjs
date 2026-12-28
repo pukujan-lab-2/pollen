@@ -2,16 +2,17 @@
 // the predictor. X runs across the floor, Z runs from the belt to the racks.
 import {random} from './dynamics.mjs';
 export const crossing=-19.2,maxWalk=1.55;
-const cache=new Map(),empty=[],parking={x:0,z:-15.26};
+const cache=new Map(),empty=[],parking={x:0,z:-14.31};
 const rand=(roll,a,b)=>a+roll()*(b-a);
 const distance=(a,b)=>Math.hypot(b.x-a.x,b.z-a.z);
-const destination=r=>({x:rand(r,-6.75,6.75),z:rand(r,-23.46,-15.57)});
+const destination=r=>({x:rand(r,-7,7),z:rand(r,-25,-12.13)});
 function free(a,b,obstacles){
   const dx=b.x-a.x,dz=b.z-a.z,den=dx*dx+dz*dz;
   // The parking pad is occupied even before a driver starts a run.
   const u=den?Math.max(0,Math.min(1,((parking.x-a.x)*dx+(parking.z-a.z)*dz)/den)):0;
-  if(Math.hypot(a.x+dx*u-parking.x,a.z+dz*u-parking.z)<1.58)return false;
-  return obstacles.every(o=>{
+  if(Math.hypot(a.x+dx*u-parking.x,a.z+dz*u-parking.z)<1.97)return false;
+  // The belt housing extends into the unloading end of the floor.
+  return [...obstacles,{x:2,z:-12.15},{x:2,z:-12.95}].every(o=>{
     const t=den?Math.max(0,Math.min(1,((o.x-a.x)*dx+(o.z-a.z)*dz)/den)):0;
     return Math.hypot(o.x-a.x-dx*t,o.z-a.z-dz*t)>1.01;
   });
@@ -61,6 +62,6 @@ export function helmet(person){
   return {x:Math.round(person.x*40)/40,z:Math.round(person.z*40)/40};
 }
 export function features(earlier,now){
-  return [now.x/7,(now.z-crossing)/4.5,(now.x-earlier.x)/.35,(now.z-earlier.z)/.35];
+  return [now.x/7,(now.z-crossing)/7.2,(now.x-earlier.x)/.35,(now.z-earlier.z)/.35];
 }
 export const leadInput=seconds=>[seconds,seconds*seconds,1];

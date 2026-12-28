@@ -21,7 +21,7 @@ export function distanceToTruck(p,w){
 // one-step check also guards the parts of the truck that swing out on turns.
 export function decideCrossing(lift,time,rate,observed,future){
   const at=point(lift,time);
-  if(['blocked','forecast','ready','impact','short','retry','contact','belt'].includes(at.phase))return {rate:1,reason:'clear'};
+  if(['blocked','forecast','ready','impact','short','retry','contact'].includes(at.phase))return {rate:1,reason:'clear'};
   function clearance(speed){
     let gap=Infinity;
     for(const w of future)gap=Math.min(gap,distanceToTruck(point(lift,time+w.lead*speed),w));
@@ -62,7 +62,7 @@ function step(lift,p){
   // This happens after control selection. The driver's inputs stop at t.
   const actualTruck=point(lift,p.time),now=person(p,t),next=person(p,t+interval);
   const endGap=distanceToTruck(actualTruck,next);
-  if(endGap<.35&&endGap<distanceToTruck(actualTruck,now)-.000001){
+  if(endGap<.52&&endGap<distanceToTruck(actualTruck,now)-.000001){
     relocate(p,t,now,p.boxes,{x:actualTruck.x+.39*Math.sin(actualTruck.yaw),z:actualTruck.z+.39*Math.cos(actualTruck.yaw)});
   }
   p.k++;

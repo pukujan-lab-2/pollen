@@ -1,3 +1,4 @@
+import {ballView} from './ball-view.js';
 import {truckHUD} from './truck-hud.js';
 import {T,V,pi,group} from '../src/kit.js';
 import {depot} from './warehouse.js';
@@ -11,7 +12,7 @@ const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 const write=(el,s)=>{if(el.textContent!==s)el.textContent=s};
 const clock=ms=>[Math.floor(ms/60000),Math.floor(ms/1000)%60].map(n=>String(n).padStart(2,'0')).join(':');
 const period=trialSeconds*1000;
-const modelURL='/fork-model.js?v=warehouse2d1';
+const modelURL='/fork-model.js?v=airdrop1';
 const rowsFor=book=>book.runs.map(row=>({...row,bay:book.bay}));
 function tile(grid,click){
   const el=document.createElement('button');
@@ -46,8 +47,11 @@ export async function showReplay(sound){
   const scene=new T.Scene(),sun=new T.DirectionalLight(0xfff8e4,2.38);
   sun.position.set(-4,11,5);
   scene.add(sun,new T.HemisphereLight(0xcee6ff,0x697ca1,1.68));
-  const objects=[],draw=depot(group(scene),true,objects),hud=truckHUD(objects),overhead=new T.OrthographicCamera(-1,1,1,-1,.08,90);
+  const objects=[],draw=depot(group(scene),true,objects),orb=ballView(scene,objects,grid),hud=truckHUD(objects),overhead=new T.OrthographicCamera(-1,1,1,-1,.08,90);
   const cab=new T.PerspectiveCamera(72,1,.04,65),center=V(0,.9,-20.55);
+  orb.stop();
+  const title=document.querySelector('#mission h2');
+  let game,air,practice,undo,initialCrates,editId;
   let direction=0,labels=true;
   let current,live,local,focus=0,inside=false,held,selectedAt=0;
   let engine,loading,editing=false,drive,frame,pending,deferred,lastChange=0,latest,cycle,frameId=0;
@@ -55,6 +59,18 @@ export async function showReplay(sound){
   const now=()=>performance.now()+skew;
   const panes=Array.from({length:4},(_,i)=>tile(grid,()=>{if(!focus&&panes[i].row)select(panes[i].row.trial.number)}));
   const editor=floorEditor(grid,scene,layout=>{
+    if(!editor.gesture||editId!==editor.gesture){
+      initialCrates=structuredClone((game?practice:current.layout).debris);editId=editor.gesture;
+    }
+    if(game){
+      if(!game.edit(layout.debris)){
+        write($('taskLine'),'Occupied. Move the box away from the truck, ball or inspector.');
+        return false;
+      }
+      write($('taskLine'),'Boxes change the route and deflect the ball.');
+      undo=initialCrates;$('undoCrate').hidden=false;
+      return true;
+    }
     if(!canPlace(frame,layout.debris)){
       pending=null;
       deferred=layout;
@@ -62,6 +78,7 @@ export async function showReplay(sound){
       return false;
     }
     deferred=null;
+    undo=initialCrates;$('undoCrate').hidden=false;
     pending=layout;
     loadModel();
     return true;
@@ -99,24 +116,41 @@ export async function showReplay(sound){
     $('floorTools').hidden=!focus||inside||!editing;
     $('editFloor').setAttribute('aria-expanded',!$('floorTools').hidden);
     if(!focus||inside)editor.hide();
-    else if(current)editor.start(pending??current.layout);
+    else if(current)editor.start(practice??pending??current.layout);
+    $('undoCrate').hidden=!focus||inside||!undo;
+    $('ballReport').hidden=!game;
+    $('reading').hidden=$('trialRows').hidden=!!game;
+    $('dropBall').setAttribute('aria-pressed',!!game);
+    $('trialSummary').querySelector('h2').textContent=game?'Sensor report':'Trial report';
+    $('reportToggle').querySelector('span').textContent=game?'Sensor report':'Trial report';
+    $('reportToggle').title=game?'Sensor report':'Trial report';
+    title.textContent=game?'Ball drop':'JEPA simulation';
+    $('pathKey').firstElementChild.textContent=game?'Ball in 3 s':'Inspector in 1 s';
+    $('replay').classList.toggle('ballTest',!!game);
     for(const btn of document.querySelectorAll('[data-direction]'))btn.setAttribute('aria-pressed',inside&&+btn.dataset.direction===direction);
     $('trackObjects').setAttribute('aria-pressed',labels);
     $('forkCam').setAttribute('aria-pressed',inside);
     $('forkCam').querySelector('span').textContent=inside?'Overhead':'Fork view';
-    $('restoreLive').hidden=!local;
-    $('priorKey').hidden=!current?.comparison;
+    $('restoreLive').hidden=!local&&!game;
+    $('priorKey').hidden=!!game||!current?.comparison;
     $('reportToggle').setAttribute('aria-expanded',!summary.hidden);
     grid.classList.toggle('single',!!focus);
     grid.classList.toggle('editing',editing);
     $('replay').classList.toggle('reading',!summary.hidden);
-    $('replay').classList.toggle('private',!!local);
+    $('replay').classList.toggle('private',!!local||!!game);
     panes.forEach(({el},i)=>{
       el.hidden=!!focus&&i>0;el.tabIndex=focus?-1:0;
       el.style.pointerEvents=focus?'none':'';
     });
     dim=true;
     if(!current)return;
+    if(game){
+      write($('taskLine'),inside?'Yellow dots show the predicted bounce. Switch to Overhead to drop the ball.':
+        editing?'Drag a box to change the path. The inspector kicks the ball when close.':
+        'Tap the floor or drag the ball. Yellow dots show its predicted path.');
+      write($('bayLabel'),'Dock shuttle');
+      return;
+    }
     if(!summary.hidden)report(current,focus,select);
     const part=bays.find(b=>b.bay===current.bay).part;
     write($('bayLabel'),part+' · Bay '+current.bay+' · '+current.rows[0].trial.height+' cm');
@@ -131,14 +165,47 @@ export async function showReplay(sound){
   }
   function select(n){
     if(!current)return;
+    undo=null;
     if(!focus){held=current;reset()}
     focus=n;start();sync();loadModel();
   }
+  function endTest(){
+    game=air=practice=undo=editId=null;orb.stop();editor.previous(null);
+  }
   function all(){
+    endTest();
     summary.hidden=true;focus=0;held=null;drive=frame=pending=deferred=null;
     editing=false;reset();current=local??live;sync();
   }
   $('allTrials').onclick=all;
+  $('dropBall').onclick=async()=>{
+    if(!current)return;
+    if(game){game.drop();return}
+    const btn=$('dropBall');btn.disabled=true;
+    try{
+      if(!await loadModel())return;
+      const layout=pending??current.layout;
+      held=current;drive=frame=pending=deferred=cycle=null;
+      summary.hidden=true;editing=false;undo=null;reset();
+      focus=current.book.best??1;editor.previous(null);
+      game=engine.ballGame(layout,Math.floor(Math.random()*2147483647));
+      air=game.frame();practice={...layout,debris:air.boxes};latest=performance.now();
+      orb.start(game);sync();
+    }finally{btn.disabled=false}
+  };
+  $('undoCrate').onclick=()=>{
+    if(!undo||!current)return;
+    const next={...(game?practice:current.layout),debris:structuredClone(undo)};
+    if(game){
+      if(!game.edit(next.debris)){write($('taskLine'),'Space occupied. Try again once it clears.');return}
+    }else{
+      pending=deferred=null;
+      if(canPlace(frame,next.debris))pending=next;
+      else deferred=next;
+      editor.start(next);loadModel();
+    }
+    undo=null;$('undoCrate').hidden=true;
+  };
   $('forkCam').onclick=()=>{inside=!inside;direction=0;editing=false;sync()};
   for(const btn of document.querySelectorAll('[data-direction]'))btn.onclick=()=>{
     inside=true;direction=+btn.dataset.direction;editing=false;sync();
@@ -245,6 +312,13 @@ export async function showReplay(sound){
     if(document.hidden||!current||t<previous+32)return;
     previous=t;
     const wall=now();
+    if(game){
+      air=game.step(Math.max(0,t-latest)/1000);latest=t;
+      air.pose.signal=air.signal;
+      if(!inside&&!editor.gesture)editor.start(practice);
+      write($('walkStatus'),air.signal.reason);
+      $('walkStatus').classList.toggle('yielding',air.signal.drive===0);
+    }
     if(drive){
       // Only the focused camera advances this private clock.
       if(cycle&&t>cycle&&!pending&&!deferred)start();
@@ -257,7 +331,7 @@ export async function showReplay(sound){
       const p=frame.pose;
       if(['ready','blocked','short','impact','retry'].includes(p.phase)&&!frame.p.hold&&!cycle)cycle=t+2500;
       if(deferred)write($('taskLine'),'Space occupied. The box will move once it clears.');
-      else if(frame.p.hold)write($('taskLine'),'Aisle blocked. Open a gap by moving or removing a box.');
+      else if(frame.p.hold)write($('taskLine'),'Aisle blocked. Move a box or undo your last change.');
       else if(frame.pending)write($('taskLine'),'New route checked. The truck will switch lanes on the next clear turn.');
       else if(!deferred&&current.comparison&&$('taskLine').textContent.startsWith('New route'))write($('taskLine'),message(current));
       if(editor.gesture&&!deferred){
@@ -282,7 +356,7 @@ export async function showReplay(sound){
     const base=local?1+(loop%3)*4:page.group;
     const order=visibleRoutes(page.book.best,base,page.comparison?.previous.number);
     const remaining=Math.max(0,Math.ceil((page.nextAt-wall)/1000)*1000);
-    const status=local?'Your copy · '+page.book.passed+'/10 clear':held?'Route '+focus+' · '+frame.pose.walk.stops+' stops':
+    const status=game?'Your copy · '+air.kicks+' kick'+(air.kicks===1?'':'s')+' · '+air.bumps+' box hit'+(air.bumps===1?'':'s'):local?'Your copy · '+page.book.passed+'/10 clear':held?'Route '+focus+' · '+frame.pose.walk.stops+' stops':
       elapsed<4.6?'Restocking…':remaining?'New layout in '+clock(remaining):'Waiting for the truck';
     write($('simClock'),status);
     gl.setScissorTest(false);gl.clear();gl.setScissorTest(true);
@@ -291,18 +365,29 @@ export async function showReplay(sound){
       if(!rect.width||!rect.height)continue;
       const n=focus||order[i],row=page.rows[n-1],q=row.trial;
       pane.row=row;
-      const {lift,time,pose}=focus?frame:launchTrial(page,row,Math.max(0,step)*.00155,page.layout.epoch);
-      draw(pending??page.layout,lift,time,pose,elapsed,inside);
+      const {lift,time,pose}=game?air:focus?frame:launchTrial(page,row,Math.max(0,step)*.00155,page.layout.epoch);
+      draw(practice??pending??page.layout,lift,time,pose,game?10:elapsed,inside);
       const camera=cameraFor(rect,pose);
       if(focus&&!inside)editor.draw(camera,rect);
+      const ballCue=game?orb.draw(air,camera,rect,!summary.hidden,t):null;
       if(i===0&&sound){
-        const state={received:t,frame:++frameId,now:t,bench:[],lift:focus?pose:null};
+        const state={ballCue,received:t,frame:++frameId,now:t,bench:[],lift:focus?pose:null};
         sound({state},state.lift,t);
       }
       const bottom=canvas.clientHeight-rect.bottom;
       gl.setViewport(rect.left,bottom,rect.width,rect.height);
       gl.setScissor(rect.left,bottom,rect.width,rect.height);gl.render(scene,camera);
       if(focus)hud(camera,rect,pose,row,inside?direction:null,labels,editor.pick);
+      if(game){
+        write(pane.label,'Sensor run');
+        write(pane.status,orb.caption(air));
+        pane.el.dataset.outcome='best';
+        const q=air.signal,n=q.path[9];
+        write(pane.read[0],n?'In 1 s · '+n.y.toFixed(2)+' m high':q.loss?'No ball reading':'Measuring…');
+        write(pane.read[1],q.path.length?'Ball · '+q.speed.toFixed(1)+' m/s':'');
+        pane.progress.style.transform='scaleX('+Math.min(1,air.quiet/60)+')';
+        continue;
+      }
       const best=page.book.best===n;
       const label=!page.book.best?'Aisle blocked':inside?['Right','Front','Left','Rear'][direction+1]:best?'Fastest safe':verdict[row.reason];
       write(pane.label,frame?.pending?'Changing route':'Route '+n);
@@ -316,4 +401,6 @@ export async function showReplay(sound){
     }
   }
   sync();requestAnimationFrame(render);await poll();
+  function openBall(){if(location.hash==='#ball'&&current&&!game)$('dropBall').click()}
+  addEventListener('hashchange',openBall);openBall();
 }

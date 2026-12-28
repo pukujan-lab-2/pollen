@@ -42,6 +42,14 @@ export function shiftFor(epoch){
     yaw:(roll()-.5)*2.75,side:i!==1
   }));
   const grip=.79+roll()*.39;
+  // The fixed delivery trials need a turning area for every rack. Spread
+  // one carton towards the front edges on wide layouts. Visitors can also
+  // obstruct the turns, in which case waiting may be the only valid plan.
+  if(width>100){
+    const i=roll()<.5?0:2;
+    debris[i].x=(i-1)*(5.75+roll()*1.45);
+    debris[i].z=-21.25+roll()*8.5;
+  }
   const speed=four(i=>((epoch+i)%2?54:40)+Math.floor(roll()*14));
   return {epoch,width,height,angle,speed,rackX,debris,grip};
 }
