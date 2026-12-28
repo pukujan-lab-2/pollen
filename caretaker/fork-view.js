@@ -41,7 +41,6 @@ function outcome(q){
 // throughout the physical trial. No world mutations, SSE or provider calls.
 export async function showReplay(sound){
   const data=await (await fetch('/forklift.json')).json();
-  document.title='Pollen · Forklift lab';
   $('replay').hidden=$('backToLab').hidden=false;
   $('lab').querySelector('.brand').onclick=()=>location.assign('/');
   const shelf=$('shelf'),move=$('movement'),go=$('goTruck'),canvas=$('stage');

@@ -12,6 +12,9 @@
 !caretaker/*.js
 !caretaker/index.html
 !caretaker/style.css
+!caretaker/previews/
+!caretaker/previews/*.png
+!caretaker/previews/pollen.svg
 !notices/
 !notices/*.txt
 !deploy/

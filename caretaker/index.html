@@ -1,11 +1,17 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pollen · Greenhouse caretaker</title>
-<link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css">
-<script defer src="/app.js"></script></head>
+<!-- page metadata -->
+<link rel="icon" type="image/svg+xml" href="/pollen.svg">
+<link rel="stylesheet" href="/style.css?v=seo1">
+<script defer src="/app.js?v=seo1"></script></head>
 <body data-mode="map">
 <main id="lab">
+  <section id="aboutPollen" aria-label="About this simulation">
+    <!-- introduction -->
+    <p class="requirement" data-nosnippet>Loading the interactive lab…</p>
+    <noscript><style>#aboutPollen .requirement{display:none}</style><p>Enable JavaScript and WebGL to open the 3D lab.</p></noscript>
+  </section>
   <canvas id="stage" aria-label="Five-room 3D lab. Swipe to move, drag with two fingers to orbit, pinch to zoom. With a mouse, drag to orbit or Shift-drag to move."></canvas>
   <div id="pins">
     <button class="pin" data-camera="1" style="--color:#60f5c6"><b>1</b><span>Workshop</span></button>
@@ -16,11 +22,11 @@
   </div>
   <button id="tankToggle" popovertarget="tank" title="Watch the greenhouse" aria-label="Watch the greenhouse" hidden><canvas id="hazardIcon" width="128" height="128" aria-hidden="true"></canvas><i data-icon="plant"></i></button>
   <div id="levels" role="group" aria-label="Supplies remaining"></div>
-  <div id="tank" popover="auto" role="region" aria-labelledby="tankName">
+  <div id="tank" data-nosnippet popover="auto" role="region" aria-labelledby="tankName">
     <canvas id="tankArt" width="850" height="340"></canvas>
     <span id="tankName"></span>
   </div>
-  <div id="bubble">
+  <div id="bubble" data-nosnippet>
     <div id="history" aria-hidden="true"></div>
     <span id="speech"><span class="avatar"></span><span><strong>Pip</strong> <span id="say">I’m ready.</span></span></span>
     <span id="sleep" hidden><span><i data-icon="moon"></i><strong id="sleepLabel">Pip is sleeping</strong></span><span>Next check in <time id="countdown">05:00</time></span></span>
@@ -47,7 +53,7 @@
   <a id="forkMeter" class="glass" href="/forklift" hidden></a>
   <div id="replay" hidden>
     <section id="mission">
-      <h1>Will the forks line up?</h1>
+      <h2 class="labHeading">Will the forks line up?</h2>
       <p id="taskLine">Watch the forecast, then test the same move.</p>
     </section>
     <div id="twinPane" class="forkPane">
@@ -78,7 +84,7 @@
     <button class="icon" data-camera="-" aria-label="Zoom out"><i data-icon="minus"></i></button>
     <hr><button class="icon" id="sound" aria-label="Sound effects" aria-pressed="false" title="Turn on sound effects"></button>
   </div>
-  <div id="clock" class="glass" role="group" aria-label="Lab controls">
+  <div id="clock" data-nosnippet class="glass" role="group" aria-label="Lab controls">
     <button id="toolsToggle" aria-controls="tools" aria-expanded="false" aria-label="Camera and sound controls" title="Camera and sound controls"><i data-icon="center"></i></button>
     <div class="labTime" title="Lab time"><time id="time">08:00</time><span>Lab time</span></div>
     <div class="commands">
@@ -88,24 +94,24 @@
       <button id="menu" aria-controls="dock" aria-expanded="false" hidden><i data-icon="menu"></i>Menu</button>
     </div>
   </div>
-  <button id="fix" class="glass" popovertarget="tank" title="Watch the greenhouse" hidden>
-    <span class="fixTitle"><i data-icon="wrench"></i><strong id="needed"></strong><small id="ready"></small><i data-icon="arrow"></i></span>
+  <button id="fix" data-nosnippet class="glass" popovertarget="tank" title="Watch the greenhouse" hidden>
+    <span class="fixTitle" data-nosnippet><i data-icon="wrench"></i><strong id="needed"></strong><small id="ready"></small><i data-icon="arrow"></i></span>
     <span id="checklist"></span>
   </button>
-  <aside id="dock" class="glass" aria-label="Lab details" hidden>
+  <aside id="dock" data-nosnippet class="glass" aria-label="Lab details" hidden>
     <button id="closeDock" class="close" aria-label="Close details" title="Close details"><i data-icon="x"></i></button>
-    <section id="station" hidden>
+    <section id="station" data-nosnippet hidden>
       <div class="row"><div id="stationName" class="eyebrow"></div></div>
-      <h1 id="stationTitle"></h1>
+      <h2 class="labHeading" id="stationTitle"></h2>
       <p id="stationCopy"></p>
       <div id="detail"></div>
       <div id="binGrid"></div>
       <div class="locations"><button data-camera="2">Storage</button><button data-camera="6">Lobby</button><button data-camera="5">Warehouse</button><button data-camera="1">Recipes</button></div>
       <p id="tracking"></p>
     </section>
-    <div id="experiment">
+    <div id="experiment" data-nosnippet>
     <div class="row"><div class="eyebrow"><i></i><span id="eyebrow">Caretaker lab</span></div><small id="meta"></small></div>
-    <h1 id="title">New experiment</h1>
+    <h2 class="labHeading" id="title">New experiment</h2>
     <p id="intro" hidden></p>
     <div id="scene"><canvas width="850" height="340" id="animation" aria-label="Animated greenhouse scene"></canvas><span id="camera">Scene preview</span></div>
     <form id="setup">
@@ -134,15 +140,15 @@
     <p id="error" role="alert" hidden></p>
   </aside>
   <div id="reviewStatus" role="status" hidden>Checking a new experiment…</div>
-  <div id="notice" role="status"></div>
-  <div id="shared" title="Everyone sees one live experiment. Your camera is private."></div>
-  <div id="offline" role="status" hidden>Reconnecting to the lab…</div>
+  <div id="notice" data-nosnippet role="status"></div>
+  <div id="shared" data-nosnippet title="Everyone sees one live experiment. Your camera is private."></div>
+  <div id="offline" data-nosnippet role="status" hidden>Reconnecting to the lab…</div>
 </main>
-<dialog id="panel">
+<dialog id="panel" data-nosnippet>
   <div class="row"><h2 id="panelTitle">Lab journal</h2><button class="glass close" id="close" aria-label="Close"><i data-icon="x"></i></button></div>
   <button id="back" hidden>‹ Reports</button>
   <nav id="tabs" aria-label="Journal sections"></nav>
-  <div id="entries" tabindex="0"></div>
+  <div id="entries" data-nosnippet tabindex="0"></div>
   <div id="pager" hidden>
     <button id="newer">‹ Newer</button><span id="pages" aria-live="polite"></span><button id="older">Older ›</button>
   </div>

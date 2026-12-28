@@ -334,9 +334,15 @@ async function launch(){
     camera=view(motion,sound);
     if(matchMedia('(max-width: 760px)').matches)camera('-1');
   }
+  $('lab').classList.add('loaded');
   const openTour=tour(replay,value=>{closeDock();camera?.(value)});
   document.addEventListener('click',e=>{
     if(e.target.id==='reopenTour'){$('panel').close();openTour()}
   });
 }
-launch().catch(e=>{console.error(e);showError('The 3D view needs WebGL. Reload to try again.')});
+launch().catch(e=>{
+  console.error(e);
+  const message='The 3D view couldn’t load. Check that WebGL is enabled and reload the page.';
+  document.querySelector('#aboutPollen .requirement').textContent=message;
+  showError(message);
+});

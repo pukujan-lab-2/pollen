@@ -7,7 +7,7 @@ button{white-space:nowrap}
 .row,summary{justify-content:space-between}
 .eyebrow{font:500 11px/1.45 var(--mono);color:var(--aqu);text-transform:uppercase;letter-spacing:1.5px}
 .eyebrow i{width:7px;height:7px;border-radius:50%;background:var(--aqu);box-shadow:0 0 10px #5dffcb99}
-h1{margin:8px 0;font-size:clamp(25px,2vw,29px);overflow-wrap:anywhere}
+:is(h1,.labHeading){margin:8px 0;font-size:clamp(25px,2vw,29px);overflow-wrap:anywhere}
 #intro{line-height:1.5;text-wrap:pretty}
 #scene{position:relative;border-radius:17px;margin:18px 0;overflow:hidden;border:1px solid #89dbff33;background:linear-gradient(#173652,#105765);isolation:isolate}
 #animation{display:block;width:100%;height:auto}
@@ -78,7 +78,7 @@ nav{margin-top:17px;gap:6px}nav button{flex:1}
 @media(max-height:805px) and (min-width:761px){
  header{top:16px}#dock{padding:18px 21px;max-height:calc(100dvh - var(--sheet) - 78px)}
  #scene{margin:12px 0}#animation{max-height:114px;object-fit:cover}
- h1{font-size:25px;margin:5px 0}.fields{gap:9px}input{margin-top:4px;padding:9px 12px}
+ :is(h1,.labHeading){font-size:25px;margin:5px 0}.fields{gap:9px}input{margin-top:4px;padding:9px 12px}
  #ingredients{margin:11px 0}summary{padding-top:10px}.primary{min-height:45px}
  #intro{font-size:13px}
 }
@@ -94,7 +94,7 @@ nav{margin-top:17px;gap:6px}nav button{flex:1}
  #tools{display:none}#bubble{font-size:11px;padding:7px 10px;max-width:158px;border-radius:12px}
  .pin{font-size:10px;gap:5px;padding:4px 8px 4px 4px;border-radius:11px}
  .pin b{font-size:11px;line-height:18px;width:18px;border-radius:7px}
- .eyebrow{font-size:10px}h1{font-size:23px;margin:4px 0 5px}#intro{font-size:13px;line-height:1.38}#scene{margin:10px 0;border-radius:12px}
+ .eyebrow{font-size:10px}:is(h1,.labHeading){font-size:23px;margin:4px 0 5px}#intro{font-size:13px;line-height:1.38}#scene{margin:10px 0;border-radius:12px}
  #animation{height:auto;max-height:145px;object-fit:cover}
  #camera{font-size:9px;left:6px;top:5px}
  .fields{gap:9px;grid-template-columns:1fr 1fr}label,summary{font-size:12px;min-width:0}input{font-size:16px;padding:10px 8px;margin-top:4px}
@@ -397,7 +397,7 @@ body:has(#introTour:not([hidden])) #clock{opacity:.48}
 .forkReplay #lab:after{display:none}
 #replay{position:absolute;inset:0;display:grid;grid-template: minmax(155px,20vh) 1fr minmax(116px,15vh) / 1fr 1fr;pointer-events:none}
 #mission{grid-column:1/3;align-self:end;text-align:center;padding:0 20px 21px}
-#mission h1{font-size:clamp(28px,3.15vw,44px);font-weight:650}
+#mission .labHeading{font-size:clamp(28px,3.15vw,44px);font-weight:650}
 #mission p{font-size:15px}
 .forkPane{position:relative;text-align:center;background:linear-gradient(to bottom,#0a1628a1,transparent 17%,transparent 80%,#07152894)}
 #truckPane{border-left:1px solid #ceeaff38;--read:#ffd178}
@@ -429,7 +429,7 @@ body:has(#introTour:not([hidden])) #clock{opacity:.48}
   #replay{grid-template:142px repeat(2,1fr) 126px / 1fr}
   #mission,#forkBar{grid-column:1}
   #mission{padding:0 14px 10px}
-  #mission h1{font-size:24px;margin:0 auto 5px}
+  #mission .labHeading{font-size:24px;margin:0 auto 5px}
   #mission p{font-size:12px;line-height:1.4;min-height:33px}
   .forkLabel{font-size:13px;margin-top:7px;padding:6px 10px;border-radius:10px}
   .readings{bottom:7px;padding:7px}
@@ -445,7 +445,7 @@ body:has(#introTour:not([hidden])) #clock{opacity:.48}
 @media(max-height:680px) and (orientation:landscape){
   #replay{grid-template-rows:78px 1fr 75px}
   #mission{padding-bottom:9px}
-  #mission h1{font-size:22px;margin:2px}
+  #mission .labHeading{font-size:22px;margin:2px}
   #mission p{font-size:12px;max-width:48vw;line-height:1.2}
   .forkLabel{margin-top:5px;padding:6px 10px;font-size:13px}
   .readings{bottom:5px;padding:5px 9px}
@@ -467,3 +467,11 @@ body:has(#introTour:not([hidden])) #clock{opacity:.48}
 #introTour .row:last-child{gap:22px}
 #actualStats{color:var(--read);font-size:14px;justify-content:center;font-weight:700;min-height:60px}
 @media(max-width:760px){#actualStats{min-height:47px;font-size:12px}}
+
+/* The page has a readable introduction even before the WebGL scene is ready.
+   Keep it available to screen readers and keyboard visitors in the live lab. */
+#aboutPollen{position:fixed;inset:0;z-index:20;background:#071526;padding:10vh 7vw;overflow:auto}
+#aboutPollen>*{max-width:550px;margin:12px auto;display:block}
+#aboutPollen .requirement{color:var(--sub)}
+#lab.loaded #aboutPollen:not(:focus-within){inset:auto;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;padding:0;white-space:nowrap}
+#lab.loaded #aboutPollen .requirement{display:none}

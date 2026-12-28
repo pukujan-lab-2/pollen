@@ -15,6 +15,7 @@ let child;
 try{
   for(const folder of ['src','caretaker'])await mkdir(join(dir,folder));
   await cp(join(source,'public'),join(dir,'public'),{recursive:true});
+  await cp(join(source,'caretaker/previews'),join(dir,'caretaker/previews'),{recursive:true});
   await copyFile(join(source,'src/style.css'),join(dir,'src/style.css'));
   for(const f of await readdir(join(source,'caretaker'))){
     if(f.endsWith('.mjs')||['index.html','style.css'].includes(f))await copyFile(join(source,'caretaker',f),join(dir,'caretaker',f));
@@ -39,11 +40,14 @@ try{
     env:{POLLEN_PUBLIC_ORIGIN:origin,INFERHUB_API_KEY:'fake-only'},cwd:dir,stdio:['ignore','ignore','inherit','ipc']
   });
   const [port]=await once(child,'message',{signal:AbortSignal.timeout(12000)});
-  const get=(path,data)=>new Promise((resolve,reject)=>{
-    const req=http.request({hostname:'127.0.0.1',port,path,method:data?'POST':'GET',headers:{
+  const get=(path,data,method)=>new Promise((resolve,reject)=>{
+    const req=http.request({hostname:'127.0.0.1',port,path,method:method??(data?'POST':'GET'),headers:{
       host:new URL(origin).host,origin,'Content-Type':'application/json','X-Pollen':'lab','X-Pollen-Version':'2'
     }},res=>{
-      let body='';res.on('data',chunk=>body+=chunk);res.on('end',()=>resolve({status:res.statusCode,body}));
+      const chunks=[];res.on('data',chunk=>chunks.push(chunk));res.on('end',()=>{
+        const bytes=Buffer.concat(chunks);
+        resolve({status:res.statusCode,headers:res.headers,body:bytes.toString(),bytes});
+      });
     });
     req.on('error',reject);req.end(data?JSON.stringify(data):undefined);
   });
@@ -51,6 +55,45 @@ try{
     const r=await get(path);assert.equal(r.status,200,path);assert(!r.body.includes('fake-only'));assert(r.body.length>4);
   }
   for(const path of ['/.env','/.state/public-lab.json','/server.mjs','/fork-weights.mjs','/effects.mp3','/voice/hello'])assert.equal((await get(path)).status,404);
+  const pages=['/','/forklift'];
+  const robots=await get('/robots.txt'),map=await get('/sitemap.xml');
+  assert(robots.body.includes('Sitemap: '+origin+'/sitemap.xml'));
+  assert.deepEqual([...map.body.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1]),pages.map(p=>origin+p));
+  const titles=new Set(),descriptions=new Set(),images=new Set();
+  for(const path of pages){
+    const {body}=await get(path+'?source=tracking-test');
+    assert.equal((body.match(/<h1>/g)||[]).length,1);
+    const title=body.match(/<title>([^<]+)<\/title>/)[1];
+    const description=body.match(/<meta name="description" content="([^"]+)"/)[1];
+    const schema=JSON.parse(body.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)[1]);
+    const page=schema['@graph'].find(p=>p['@type']==='WebPage');
+    assert.equal(page.name,title);assert.equal(page.description,description);
+    assert.equal(page.url,origin+path);assert.equal(page.mainEntity.url,page.url);
+    assert(body.includes('<link rel="canonical" href="'+page.url+'">'));
+    assert(body.includes('property="og:url" content="'+page.url+'"'));
+    assert(!body.includes('tracking-test'));
+    assert(body.includes('href="'+pages.find(p=>p!==path)+'"'));
+    const image=page.primaryImageOfPage.url;
+    assert(body.includes('property="og:image" content="'+image+'"'));
+    assert(body.includes('name="twitter:image" content="'+image+'"'));
+    assert.equal(new URL(image).origin,origin);
+    const file=await get(new URL(image).pathname);
+    assert.equal(file.headers['content-type'],'image/png');
+    assert.equal(file.bytes.readUInt32BE(16),1200);
+    assert.equal(file.bytes.readUInt32BE(20),630);
+    titles.add(title);descriptions.add(description);images.add(image);
+    for(const resource of [path,new URL(image).pathname,'/pollen.svg','/sitemap.xml','/robots.txt']){
+      const head=await get(resource,null,'HEAD');
+      assert.equal(head.status,200);assert(!head.body);
+    }
+  }
+  for(const set of [titles,descriptions,images])assert.equal(set.size,2);
+  for(const path of ['/state','/log','/setup','/forklift.json','/healthz']){
+    assert.match((await get(path)).headers['x-robots-tag'],/noindex/);
+  }
+  assert.equal((await get('/forklift/')).headers.location,'/forklift');
+  assert.equal((await get('/previews/../server.mjs')).status,404);
+  console.log('Both canonical pages, social previews, JSON-LD, robots, sitemap and dynamic exclusions passed.');
   for(const action of ['pause','speed','cancel','retry'])assert.equal((await get('/control',{action})).status,403);
   const start={action:'start',hazard:'Water leak',remedy:'bird'};
   assert.equal((await get('/control',{...start,remedy:'blocked'})).status,422);

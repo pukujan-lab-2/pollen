@@ -1,3 +1,4 @@
+import {pageHTML,robots,sitemap,previews} from './seo.mjs';
 import {syncLayout,examples} from './dispatch.mjs';
 import http from 'node:http';
 import {admission} from './admission.mjs';
@@ -101,7 +102,8 @@ async function script(){
 }
 const server=http.createServer(async(req,res)=>{
   const send=(status,type,content)=>{
-    const cache=type==='font/woff2'?'public, max-age=86400':hosted&&['text/javascript','text/css'].includes(type)?'public, max-age=60':'no-store';
+    if(type==='application/json')res.setHeader('X-Robots-Tag','noindex, nosnippet');
+    const cache=type.startsWith('image/')||type==='font/woff2'?'public, max-age=86400':hosted&&['text/javascript','text/css'].includes(type)?'public, max-age=60':'no-store';
     res.writeHead(status,{'Content-Type':type,'Cache-Control':cache});res.end(content);
   };
   const json=(value,code=200)=>send(code,'application/json',JSON.stringify(value));
@@ -119,10 +121,24 @@ const server=http.createServer(async(req,res)=>{
       const body=JSON.parse(data);
       await gate.submit(body);save();broadcast();return json({ok:true});
     }
+    // Only these exact, public routes support HEAD. Never subscribe a crawler to the feed.
+    if(req.method==='GET'||req.method==='HEAD'){
+      if(path==='/'||path==='/forklift'){
+        return send(200,'text/html;charset=utf-8',pageHTML(fs.readFileSync('index.html','utf8'),path,origin));
+      }
+      if(path==='/forklift/'){
+        res.writeHead(308,{Location:'/forklift'});return res.end();
+      }
+      if(path==='/robots.txt')return send(200,'text/plain;charset=utf-8',robots(origin));
+      if(path==='/sitemap.xml')return send(200,'application/xml;charset=utf-8',sitemap(origin));
+      if(path==='/pollen.svg')return send(200,'image/svg+xml',fs.readFileSync('previews/pollen.svg'));
+      const image=previews.get(path);
+      if(image)return send(200,'image/png',fs.readFileSync('previews/'+image));
+    }
     if(req.method!=='GET')return json({},405);
     if(path==='/events'){
       if(hosted&&req.url!=='/events?v=4')return json({},400);
-      res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','X-Accel-Buffering':'no','Connection':'keep-alive'});
+      res.writeHead(200,{'Content-Type':'text/event-stream','X-Robots-Tag':'noindex, nosnippet','Cache-Control':'no-cache, no-transform','X-Accel-Buffering':'no','Connection':'keep-alive'});
       if(req.url==='/events'&&req.headers.referer){
         // A tab still running the four-room renderer cannot draw a fifth room.
         const hint=()=>res.write('data: '+JSON.stringify({...snapshot(),stage:'idle',room:4,move:null,run:null,speech:'Refresh to see the new warehouse.'})+'\n\n');
@@ -142,7 +158,6 @@ const server=http.createServer(async(req,res)=>{
     }
     if(path==='/setup')return json({model:modelForAttempt(1),fallback,parts,tools,preview:s.lastScene});
     if(path==='/forklift.json')return json(examples());
-    if(path==='/'||path==='/forklift')return send(200,'text/html;charset=utf-8',fs.readFileSync('index.html'));
     if(path==='/app.js')return send(200,'text/javascript',await script());
     if(path==='/style.css')return send(200,'text/css',fs.readFileSync('../src/style.css','utf8').split('#dock{')[0]+fs.readFileSync('style.css','utf8'));
     if(Object.hasOwn(fontPaths,path.slice(1)))return send(200,'font/woff2',fs.readFileSync(hosted?'../public'+path:'../node_modules/'+fontPaths[path.slice(1)]));

@@ -13,6 +13,7 @@ COPY --from=build /lab/public ./public
 COPY --from=build /lab/src/style.css ./src/
 COPY --from=build /lab/caretaker/*.mjs ./caretaker/
 COPY --from=build /lab/caretaker/index.html /lab/caretaker/style.css ./caretaker/
+COPY --from=build /lab/caretaker/previews ./caretaker/previews
 COPY notices ./notices
 RUN mkdir -p caretaker/.state && chown node:node caretaker/.state && chmod 700 caretaker/.state
 USER node
