@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pollen · Greenhouse caretaker</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css">
+<script defer src="/app.js"></script></head>
+<body data-mode="map">
+<main id="lab">
+  <canvas id="stage" aria-label="Five-room 3D lab. Swipe to move, drag with two fingers to orbit, pinch to zoom. With a mouse, drag to orbit or Shift-drag to move."></canvas>
+  <div id="pins">
+    <button class="pin" data-camera="1" style="--color:#60f5c6"><b>1</b><span>Workshop</span></button>
+    <button class="pin" data-camera="2" style="--color:#ff86ce"><b>2</b><span>Supply room</span></button>
+    <button class="pin" data-camera="3" style="--color:#ffc060"><b>3</b><span>Greenhouse</span></button>
+    <button class="pin" data-camera="4" style="--color:#66ceff"><b>4</b><span>Charging dock</span></button>
+    <button class="pin" data-camera="5" style="--color:#c3a6ff"><b>5</b><span>Warehouse</span></button>
+  </div>
+  <button id="tankToggle" popovertarget="tank" title="Watch the greenhouse" aria-label="Watch the greenhouse" hidden><canvas id="hazardIcon" width="128" height="128" aria-hidden="true"></canvas><i data-icon="plant"></i></button>
+  <div id="levels" role="group" aria-label="Supplies remaining"></div>
+  <div id="tank" popover="auto" role="region" aria-labelledby="tankName">
+    <canvas id="tankArt" width="850" height="340"></canvas>
+    <span id="tankName"></span>
+  </div>
+  <div id="bubble">
+    <div id="history" aria-hidden="true"></div>
+    <span id="speech"><span class="avatar"></span><span><strong>Pip</strong> <span id="say">I’m ready.</span></span></span>
+    <span id="sleep" hidden><span><i data-icon="moon"></i><strong id="sleepLabel">Pip is sleeping</strong></span><span>Next check in <time id="countdown">05:00</time></span></span>
+  </div>
+  <header>
+    <button class="brand" data-camera="0" aria-label="Pollen home"><svg viewBox="0 0 50 50" id="mark" aria-hidden="true"></svg><span>pollen</span></button>
+    <div id="viewBar" class="glass">
+      <button id="map" data-camera="0" aria-pressed="true"><i data-icon="map"></i><span id="mapText">Lab map</span></button>
+      <button id="follow" data-camera="-1" aria-pressed="false"><i data-icon="bot"></i>Follow Pip</button>
+    </div>
+    <div id="actions">
+      <a href="/" id="backToLab" class="glass" hidden>Live lab <i data-icon="arrow"></i></a>
+      <button id="tourButton" class="glass" aria-controls="introTour" aria-label="Take the tour" title="Take the tour"><i data-icon="tour"></i><span>Tour</span></button>
+      <button id="supplies" class="glass guide" data-camera="2" title="Supply levels" aria-label="Supply levels"><i data-icon="parts"></i><span id="stockCount">40 / 40</span></button>
+      <button id="journal" title="Lab journal" aria-label="Lab journal" class="glass guide"><i data-icon="notebook"></i><span>Lab journal</span></button>
+      <button id="help" title="How the lab works" aria-label="How the lab works" class="glass icon"><i data-icon="help"></i></button>
+    </div>
+  </header>
+  <section id="introTour" class="glass" aria-labelledby="introTitle" hidden>
+    <div class="row"><div id="introFace"></div><small id="introCount"></small><button id="introSkip">Skip tour</button></div>
+    <div aria-live="polite"><h2 id="introTitle"></h2><p id="introCopy"></p></div>
+    <div class="row"><button id="introPrevious">Back</button><a id="introLink" href="/forklift" hidden>Try a pickup</a><button id="introNext">Next</button></div>
+  </section>
+  <a id="forkMeter" class="glass" href="/forklift" hidden></a>
+  <div id="replay" hidden>
+    <section id="mission">
+      <h1>Will the forks line up?</h1>
+      <p id="taskLine">Watch the forecast, then test the same move.</p>
+    </section>
+    <div id="twinPane" class="forkPane">
+      <span class="forkLabel"><i></i>JEPA forecast</span>
+      <div id="forecastStats" class="readings"></div>
+    </div>
+    <div id="truckPane" class="forkPane">
+      <span class="forkLabel"><i></i>Simulated pickup</span>
+      <div id="actualStats" class="readings"></div>
+    </div>
+    <div id="forkBar" class="glass">
+      <label><span>Height</span><select id="shelf" aria-label="Shelf"></select></label>
+      <label><span>Move</span><select id="movement" aria-label="Move"><option>JEPA pick</option><option>Coast</option><option>Runner-up</option></select></label>
+      <button id="opticToggle" popovertarget="optics" title="Fork camera" aria-label="Fork camera"><i data-icon="optics"></i><span>Fork camera</span></button>
+      <button id="goTruck"><i data-icon="play"></i><span id="goLabel">Run pickup</span></button>
+    </div>
+    <section id="optics" class="glass" popover="auto" aria-label="Fork camera">
+      <div class="row"><h2>Fork camera</h2><button popovertarget="optics" aria-label="Close camera" class="icon"><i data-icon="x"></i></button></div>
+      <canvas id="frames" width="600" height="200"></canvas>
+      <div class="row"><small>150 ms earlier</small><small>At the start</small></div>
+      <p>The two bright dots are shelf markers. The model uses their movement to compare 125 ways to steer, brake and lift in the next half second.</p>
+      <p id="command"></p>
+    </section>
+  </div>
+  <div id="tools" class="glass">
+    <button class="icon" data-camera="0" aria-label="Reset view" title="Reset view"><i data-icon="center"></i></button><hr>
+    <button class="icon" data-camera="+" aria-label="Zoom in"><i data-icon="plus"></i></button>
+    <button class="icon" data-camera="-" aria-label="Zoom out"><i data-icon="minus"></i></button>
+    <hr><button class="icon" id="sound" aria-label="Sound effects" aria-pressed="false" title="Turn on sound effects"></button>
+  </div>
+  <div id="clock" class="glass" role="group" aria-label="Lab controls">
+    <button id="toolsToggle" aria-controls="tools" aria-expanded="false" aria-label="Camera and sound controls" title="Camera and sound controls"><i data-icon="center"></i></button>
+    <div class="labTime" title="Lab time"><time id="time">08:00</time><span>Lab time</span></div>
+    <div class="commands">
+      <button id="report" title="Read run report" aria-label="Read run report" aria-haspopup="dialog" hidden><i data-icon="report"></i><span>Report</span></button>
+      <button id="again" aria-controls="dock" aria-expanded="false" aria-label="New experiment" title="New experiment" disabled><i data-icon="plus"></i><span>New<span class="wide"> experiment</span></span></button>
+      <button id="liveToggle" aria-controls="fix" aria-expanded="false" hidden><i data-icon="plant"></i><i data-icon="loading"></i><span id="liveState"></span><i data-icon="up"></i></button>
+      <button id="menu" aria-controls="dock" aria-expanded="false" hidden><i data-icon="menu"></i>Menu</button>
+    </div>
+  </div>
+  <button id="fix" class="glass" popovertarget="tank" title="Watch the greenhouse" hidden>
+    <span class="fixTitle"><i data-icon="wrench"></i><strong id="needed"></strong><small id="ready"></small><i data-icon="arrow"></i></span>
+    <span id="checklist"></span>
+  </button>
+  <aside id="dock" class="glass" aria-label="Lab details" hidden>
+    <button id="closeDock" class="close" aria-label="Close details" title="Close details"><i data-icon="x"></i></button>
+    <section id="station" hidden>
+      <div class="row"><div id="stationName" class="eyebrow"></div></div>
+      <h1 id="stationTitle"></h1>
+      <p id="stationCopy"></p>
+      <div id="detail"></div>
+      <div id="binGrid"></div>
+      <div class="locations"><button data-camera="2">Storage</button><button data-camera="6">Lobby</button><button data-camera="5">Warehouse</button><button data-camera="1">Recipes</button></div>
+      <p id="tracking"></p>
+    </section>
+    <div id="experiment">
+    <div class="row"><div class="eyebrow"><i></i><span id="eyebrow">Caretaker lab</span></div><small id="meta"></small></div>
+    <h1 id="title">New experiment</h1>
+    <p id="intro" hidden></p>
+    <div id="scene"><canvas width="850" height="340" id="animation" aria-label="Animated greenhouse scene"></canvas><span id="camera">Scene preview</span></div>
+    <form id="setup">
+      <div class="fields">
+        <label>What happens?<input id="hazard" list="examples" value="Giant goldfish" required maxlength="42" autocomplete="off" minlength="2"></label>
+        <datalist id="examples"><option>Giant goldfish</option><option>Water leak</option><option>Escaped fireflies</option><option>Arctic wind</option><option>Hungry raccoon</option><option>Midnight blackout</option><option>Scorching sun</option></datalist>
+        <label>What will stop it?<input id="remedy" list="remedies" value="Water blaster" required maxlength="42" autocomplete="off" minlength="2"></label>
+        <datalist id="remedies"></datalist>
+      </div>
+      <details id="ingredients"><summary><span><i data-icon="parts"></i>Recipe</span><span id="choice">Changes hourly</span></summary>
+        <p>Choose up to four parts for a fixed recipe. Leave them empty for an hourly change.</p>
+        <div id="parts"></div>
+      </details>
+      <button id="start" class="primary" type="submit"><span id="submitLabel">Start experiment</span><i data-icon="start"></i></button>
+    </form>
+    <section id="live" hidden>
+      <div class="row health"><strong>Plant health</strong><b id="percent"></b></div>
+      <div class="track"><div id="bar"></div></div>
+      <div id="task"></div>
+      <div class="row"><span id="hand"></span><span id="place"></span></div>
+      <div id="workbench" hidden><h3>Workbench <small id="count"></small></h3><div id="slots"></div></div>
+      <div id="meter"></div>
+      <button id="openLog" class="secondary">See Pip’s activity<i data-icon="arrow"></i></button>
+    </section>
+    </div>
+    <p id="error" role="alert" hidden></p>
+  </aside>
+  <div id="reviewStatus" role="status" hidden>Checking a new experiment…</div>
+  <div id="notice" role="status"></div>
+  <div id="shared" title="Everyone sees one live experiment. Your camera is private."></div>
+  <div id="offline" role="status" hidden>Reconnecting to the lab…</div>
+</main>
+<dialog id="panel">
+  <div class="row"><h2 id="panelTitle">Lab journal</h2><button class="glass close" id="close" aria-label="Close"><i data-icon="x"></i></button></div>
+  <button id="back" hidden>‹ Reports</button>
+  <nav id="tabs" aria-label="Journal sections"></nav>
+  <div id="entries" tabindex="0"></div>
+  <div id="pager" hidden>
+    <button id="newer">‹ Newer</button><span id="pages" aria-live="polite"></span><button id="older">Older ›</button>
+  </div>
+</dialog>
+</body></html>

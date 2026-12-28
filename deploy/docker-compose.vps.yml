@@ -1,0 +1,35 @@
+services:
+  web:
+    image: pollen:${TAG:?Komodo must build the image first}
+    container_name: pollen-web
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 64
+    env_file:
+      - /home/ubuntu/apps/pollen.env
+    environment:
+      POLLEN_PUBLIC_ORIGIN: https://pollen.design-bakery.com
+      POLLEN_PORT: "8080"
+    volumes:
+      - state:/lab/caretaker/.state
+    networks: [edge, models]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 25s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+volumes:
+  state:
+    name: pollen-public-state
+networks:
+  edge:
+    name: study-os_edge
+    external: true
+  models:
+    name: colab-inference-pool_default
+    external: true
