@@ -365,7 +365,7 @@ test('the private floor rotates automatically at one minute without revealing gr
   assert.ok(!('grip' in game.frame().signal.view));
 });
 
-import {impactSound,microphone,listen,lastClip,locate} from '../caretaker/acoustics.mjs';
+import {impactSound,microphone,listen,lastClip,locate,sampleRate} from '../caretaker/acoustics.mjs';
 import {threatToLoad,moveClamps,retention} from '../caretaker/protection.mjs';
 import {playState,advancePlay} from '../caretaker/play.mjs';
 import {sharedShift} from '../caretaker/trials.mjs';
@@ -415,6 +415,26 @@ test('the listener uses acoustic samples alone and can abstain on quiet or ambig
   assert.equal(locate(truck,0,[a,b],{x:0,z:2}).key,'t1');
 });
 
+test('only shattering cargo leaves a glass tail beyond the truck’s listening window',()=>{
+  const peak=wave=>wave.reduce((m,x)=>Math.max(m,Math.abs(x)),0);
+  assert.equal(impactSound(0,2,1).length,.18*sampleRate);
+  assert.equal(impactSound(2,7,1).length,.18*sampleRate);
+  for(const seed of [0,1,2,6]){
+    const wave=impactSound(0,7,seed);
+    assert.deepEqual(wave,impactSound(0,7,seed));
+    assert.equal(wave.length,.9*sampleRate);
+    assert(peak(wave)<1);
+    const tail=peak(wave.subarray(.35*sampleRate));
+    assert(tail>.05&&tail<peak(wave.subarray(0,.1*sampleRate)));
+    assert.equal(Math.abs(wave.at(-1)),0);
+    const heard=microphone(wave,1,5);
+    assert.equal(listen(heard).verdict,'damage');
+    assert.equal(listen(microphone(wave,17,5)).verdict,'faint');
+    wave.fill(0,.18*sampleRate);
+    assert.deepEqual(microphone(wave,1,5),heard);
+  }
+});
+
 test('a real floor strike binds the heard waveform to the visible box and kicker without serializing PCM',()=>{
   const g=ballGame(sharedShift(5994987),938010);
   let f;
@@ -423,7 +443,8 @@ test('a real floor strike binds the heard waveform to the visible box and kicker
   assert.equal(hit.kind,'floor');assert.equal(hit.verdict,'damage');
   assert.equal(hit.kicker,0);assert.equal(hit.key,'t1');
   assert.deepEqual(p.warnings.t1,{kicker:0,verdict:'damage'});
-  assert.equal(lastClip(p).raw.length,2160);
+  assert.equal(lastClip(p).raw.length,.9*sampleRate);
+  assert.equal(lastClip(p).heard.length,2160);
   assert.deepEqual(listen(lastClip(p).heard).verdict,hit.verdict);
   assert.equal(lastClip(structuredClone(p)),undefined);
   assert(JSON.stringify(p).length<6000);

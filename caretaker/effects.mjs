@@ -1,9 +1,9 @@
-import {sampleRate} from './acoustics.mjs';
+import {sampleRate,glassBreak} from './acoustics.mjs';
 import {spatialLevel,roomSounds,pipSource,bench} from './spatial.mjs';
 
 // The browser builds a small mono sound bank once, on the first user gesture.
 // Per-impact contact sounds come from the same generator as the virtual mic.
-const rate=24000, tau=2*Math.PI;
+const rate=sampleRate, tau=2*Math.PI;
 export function soundBank(ctx){
   const bank={};
   let out,seed=73;
@@ -100,8 +100,10 @@ export function soundBank(ctx){
   clip('kick',.19);friction(0,.095,.48,.53);sweep(.004,.18,212,52,.48,4);
   clip('step',.125);friction(.01,.1,.077,.4);sweep(0,.12,126,68,.092,5);
   clip('bounce',.13);sweep(0,.115,298,115,.29,4);friction(0,.062,.17);
-  clip('crash',1.15);sweep(0,.66,167,37,.48,4);friction(0,.97,.51,.41);
-  clink(.03,249,.48);clink(.17,347,.46);clink(.51,758,.3);clink(.77,691,.14);
+  clip('crash',1.15);sweep(0,.66,167,37,.38,4);friction(0,.51,.27,.41);
+  clink(.03,249,.33);clink(.17,347,.18);
+  const shards=glassBreak(73),offset=Math.round(.042*rate);
+  for(let i=0;i<shards.length;i++)out[offset+i]+=.86*shards[i];
   return bank;
 }
 
