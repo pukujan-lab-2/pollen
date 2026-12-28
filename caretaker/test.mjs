@@ -980,3 +980,135 @@ test('restore upgrades a pre-QR layout only after the active truck parks',()=>{
   const upgraded=s.layout;
   syncLayout(s,ms+3000);assert.equal(s.layout,upgraded);
 });
+
+import {PerspectiveCamera,OrthographicCamera} from 'three';
+import {spatialLevel,roomSounds} from './spatial.mjs';
+import {effects} from './effects.mjs';
+import {homePlayers} from './match.mjs';
+
+test('spatial mix follows the actual lens, view offset, dock, zoom and selected pane',()=>{
+  const p={x:0,y:0,z:0};
+  const cam=new PerspectiveCamera(26,1.6,.1,500);
+  cam.position.z=14;cam.updateMatrixWorld();
+  const level=(x=0,z=0,region)=>spatialLevel(cam,{x,y:0,z},region);
+  assert.equal(level().gain,1);
+  assert(level(-2).pan<0&&level(2).pan>0);
+  assert(level(0,-42).gain<level().gain);
+  for(const [x,z] of [[6,0],[0,16],[0,-121]])assert.equal(level(x,z).gain,0);
+  assert.equal(level(2,0,{crop:.6}).gain,0);
+  assert.equal(level(0,0,{center:-.5,width:.5}).pan,-.5);
+  cam.setViewOffset(1200,750,1200,0,1200,750);
+  assert.equal(level().gain,0);
+  const overhead=new OrthographicCamera(-20,20,20,-20,.1,90);
+  overhead.position.z=36;overhead.updateMatrixWorld();
+  assert.equal(spatialLevel(overhead,p).gain,0);
+  overhead.zoom=5;overhead.updateProjectionMatrix();
+  assert.equal(spatialLevel(overhead,p).gain,1);
+  const cab=new PerspectiveCamera(77,1.6,.04,65);
+  cab.position.z=4;cab.updateMatrixWorld();
+  assert(spatialLevel(cab,p).gain>.9);
+  cab.rotation.y=Math.PI;cab.updateMatrixWorld();
+  assert.equal(spatialLevel(cab,p).gain,0);
+});
+
+test('the kick stays at the worker, not the moving ball or the other warehouse',()=>{
+  const p={x:2,z:-20,phase:'drive',play:{kicks:2,serial:3,ball:{x:6,z:-21}}};
+  const room={pose:p,x:-10,z:-4},sounds=[];
+  const sample=before=>roomSounds(room,before,(...a)=>sounds.push(a),()=>{});
+  const first=sample();
+  assert.equal(sounds.length,0);
+  Object.assign(p.play,{kicks:3,kickAge:.05,kickPoint:{x:-1,z:-17}});
+  const next=sample(first);
+  assert.deepEqual(sounds,[['kick',{x:-11,y:.38,z:-21}]]);
+  sample(next);
+  assert.equal(sounds.length,1);
+});
+
+test('muted, hidden and offscreen rooms stay silent. Returning starts motors without replaying a crash',async t=>{
+  const sources=[],controls={},attrs={};
+  const param=()=>({value:0,setTargetAtTime(x){this.value=x}});
+  const node=()=>({connect(){},disconnect(){}});
+  class SilentContext{
+    state='running';currentTime=0;
+    createGain(){return {...node(),gain:param()}}
+    createStereoPanner(){return {...node(),pan:param()}}
+    createBuffer(_,n){return {getChannelData:()=>new Float32Array(n)}}
+    createBufferSource(){
+      const a={...node(),playbackRate:param(),start(){sources.push(this)},stop(time){this.end=time}};
+      return a;
+    }
+    async resume(){this.state='running'}
+    async suspend(){this.state='suspended'}
+  }
+  const doc={hidden:false,addEventListener:(name,f)=>controls[name]=f};
+  for(const [key,value] of Object.entries({document:doc,AudioContext:SilentContext,localStorage:{getItem:()=>'off',setItem(){}}})){
+    const old=Object.getOwnPropertyDescriptor(globalThis,key);
+    Object.defineProperty(globalThis,key,{value,configurable:true});
+    t.after(()=>{if(old)Object.defineProperty(globalThis,key,old);else delete globalThis[key]});
+  }
+  const button={replaceChildren(){},contains:()=>false,setAttribute:(k,v)=>attrs[k]=v};
+  const play=effects(button,()=>{},msg=>assert.fail(msg));
+  const camera=new PerspectiveCamera(26,1.5,.01,150);
+  camera.position.z=19;camera.updateMatrixWorld();
+  const room={id:'truck',pose:{x:0,z:0,phase:'drive'}};
+  const render=ms=>play(ms,camera,[room]);
+  controls.pointerdown({});render(1);assert.equal(sources.length,0);
+  button.onclick();await Promise.resolve();render(2);
+  assert.equal(sources.length,1);assert(sources[0].loop);
+  room.pose.phase='impact';render(20);
+  assert.equal(sources.length,2);assert(!sources[1].loop);
+  camera.position.x=17;camera.updateMatrixWorld();render(53);
+  assert(sources.every(a=>a.end<.05));
+  room.pose.phase='drive';render(87);
+  room.pose.phase='impact';render(120);
+  camera.position.x=0;camera.updateMatrixWorld();render(154);
+  assert.equal(sources.length,2);
+  room.pose.phase='drive';render(187);assert.equal(sources.length,4);
+  doc.hidden=true;controls.visibilitychange();assert(sources.every(a=>a.end<.05));
+  doc.hidden=false;render(230);assert.equal(sources.length,5);
+  button.onclick();assert.equal(attrs['aria-pressed'],'false');
+  assert(sources.every(a=>a.end<.05));
+});
+
+test('blue home truck parks between two measured impacts and a delivery without teleporting',()=>{
+  const epoch=5994987,layout={...sharedShift(epoch),since:0,changed:epoch*layoutPeriod};
+  let wall=layout.changed;
+  const clock=warehouseClock({layout},()=>wall),render=homePlayers();
+  const seen=[],phases=new Set(),original=JSON.stringify(book(layout,'D'));
+  let state,prev;
+  for(let i=0;i<1800&&seen.length<4;i++){
+    wall=layout.changed+i*100;
+    if(i%10===0){
+      const next=clock.frame();
+      if(next.simulation.start!==state?.simulation.start){
+        if(prev)assert.equal(prev.phase,'ready');
+        const {bay,trial}=next.simulation;
+        seen.push(testRoute(layout,bay,trial).reason);
+      }
+      state={layout,...next};
+    }
+    const p=render(state,i/10,wall).twin.pose;
+    if(prev)assert(Math.hypot(p.x-prev.x,p.z-prev.z)<.72);
+    if(i===210){
+      const late=homePlayers()(JSON.parse(JSON.stringify(state)),i/10,wall).twin.pose;
+      assert.deepEqual([late.x,late.z,late.phase],[p.x,p.z,p.phase]);
+    }
+    phases.add(p.phase);prev=p;
+  }
+  assert.deepEqual(seen.slice(0,4),['impact','impact','aligned','impact']);
+  assert(phases.has('return')&&phases.has('belt'));
+  assert.equal(JSON.stringify(book(layout,'D')),original);
+});
+
+test('a blocked truck cannot jump to alignment or the belt',()=>{
+  const layout=sharedShift(5994987),page=book(layout,'D');
+  const trial={...page.runs[page.best-1].trial,blockedZ:-18.5};
+  const lift={trial,started:0,bay:'D'};
+  let stop;
+  for(let i=0;i<=680;i++){
+    const p=liftPose(lift,i/10);
+    if(p.phase==='blocked')stop??=p;
+    if(stop)assert.deepEqual([p.phase,p.x,p.z],['blocked',stop.x,stop.z]);
+  }
+  assert(stop);
+});

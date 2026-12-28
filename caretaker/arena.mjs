@@ -87,7 +87,7 @@ export function dragBall(room,b,p){
   return {x:b.x+dx*t,z:b.z+dz*t};
 }
 // Resolve top and side impacts separately. A high ball can pass over a box.
-export function impact(b,r,box,previousY,x=b.x,z=b.z){
+export function impact(b,r,box,previousY,x=b.x,z=b.z,contact=null){
   if(r.surface){
     const dx=b.x-x,dz=b.z-z,n=faceHit(x,z,dx,dz,r);
     if(n){
@@ -102,6 +102,7 @@ export function impact(b,r,box,previousY,x=b.x,z=b.z){
   const n=rectangle(b.x,b.z,r);
   if(n.gap>=radius||(!r.surface&&b.y-radius>=r.h))return;
   if(!r.surface&&previousY>=r.h+radius-.002&&b.vy<0){
+    if(box&&b.vy<-.9)contact?.(box,-b.vy);
     b.y=r.h+radius;b.vy=-b.vy*.53;
     if(b.vy<.36){b.vy=0;b.vx+=n.x*.015;b.vz+=n.z*.015}
     return 'top';
@@ -110,7 +111,8 @@ export function impact(b,r,box,previousY,x=b.x,z=b.z){
   b.x+=n.x*overlap;b.z+=n.z*overlap;
   const rel=(b.vx-(box?.vx||0))*n.x+(b.vz-(box?.vz||0))*n.z;
   if(rel>=0)return;
-  // The cartons are empty, light props. Transfer a share of the normal impulse.
+  if(box&&rel<-.9)contact?.(box,-rel);
+  // Transfer a share of the normal impulse to the light cartons.
   const impulse=-rel*(box?1.6/1.42:1.78);
   b.vx+=impulse*n.x;b.vz+=impulse*n.z;
   if(box){
@@ -168,11 +170,11 @@ export function drift(boxes,dt,room,grip,obstacles=[]){
     }
   }
 }
-export function bounce(b,dt,room,boxes,grip,truck=null){
+export function bounce(b,dt,room,boxes,grip,truck=null,contact=null){
   const {x,y,z}=b;
   let event=roll(b,dt,grip)?'floor':null;
   for(const obj of room.fixed)event=impact(b,obj,null,y,x,z)||event;
-  for(const box of boxes)event=impact(b,crate(box),box,y)||event;
+  for(const box of boxes)event=impact(b,crate(box),box,y,b.x,b.z,contact)||event;
   if(truck&&impact(b,truck,null,y))event='truck';
   return event;
 }

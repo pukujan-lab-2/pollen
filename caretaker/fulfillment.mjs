@@ -123,7 +123,8 @@ function route(lift){
     add('park',1,{x:0});
     add('park',.55,{yaw:0});
   }
-  const plan={frames,trial,contact,end:pose.t,outcome:trial?.outcome,final:failed?'retry':trial&&!trial.outcome?'contact':'ready'};
+  const crossing=frames.find(f=>f.phase==='drive'&&f.from.z===aisle&&f.to.z===turnZ);
+  const plan={frames,trial,contact,crossing,end:pose.t,outcome:trial?.outcome,final:failed?'retry':trial&&!trial.outcome?'contact':'ready'};
   routes.set(lift,plan);return plan;
 }
 export function timing(lift){
@@ -131,7 +132,14 @@ export function timing(lift){
   return {contact,end};
 }
 export function liftPose(lift,now){
-  const {frames,final}=route(lift),elapsed=Math.max(0,now-lift.started),q=lift.trial;
+  const {frames,final,contact,crossing}=route(lift),elapsed=Math.max(0,now-lift.started),q=lift.trial;
+  // The blue stress-test truck backs out along the actual approach curve.
+  // Only its drive runs in reverse. The crew and ball keep moving forward.
+  if(lift.demo&&q?.outcome==='impact'&&elapsed>=contact+3.1){
+    const back=contact-(elapsed-contact-3.1);
+    const p=liftPose(lift,lift.started+Math.max(2.6,back));
+    return {...p,phase:back>2.6?'return':'ready',progress:1,remaining:0};
+  }
   const segment=frames.find(f=>elapsed+1e-6<f.to.t);
   const {from,to}=segment??frames.at(-1),phase=segment?.phase??final;
   const t=segment?(elapsed-from.t)/(to.t-from.t):1;
@@ -148,9 +156,11 @@ export function liftPose(lift,now){
   const belt=phase==='ready'||phase==='park'?1:phase==='belt'?k:0;
   const shelf=dockingPoint(lift.bay,q);
   // A failed trial stops at the obstacle instead of driving through it.
-  if(!lift.resume&&q?.blockedZ!=null&&phase==='drive'&&z<=q.blockedZ){
-    const stop=q.blockedZ===aisle?{x:0,angle:-Math.PI}:pathPoint(q,q.blockedZ);
-    return {x:stop.x,z:q.blockedZ,yaw:Math.PI+stop.angle,h:.31,travel:0,phase:'blocked',belt:0,
+  const blockedZ=q?.blockedZ==null?null:Math.max(turnZ,q.blockedZ);
+  if(!lift.resume&&blockedZ!=null&&phase!=='forecast'&&
+    (blockedZ===aisle||phase==='drive'&&z<=blockedZ||crossing&&elapsed>=crossing.to.t)){
+    const stop=blockedZ===aisle?{x:0,angle:-Math.PI}:pathPoint(q,blockedZ);
+    return {x:stop.x,z:blockedZ,yaw:Math.PI+stop.angle,h:.31,travel:0,phase:'blocked',belt:0,
       cargo:[q.faceX??q.rackX,shelf.h,q.faceZ??deepZ],remaining:0,progress:1};
   }
   const cargo=['drive','forecast','align','contact','insert','impact','short','retry'].includes(phase)?[q?.faceX??q?.rackX??shelf.x,shelf.h,q?.rackX==null?shelfZ:q.faceZ??deepZ]:

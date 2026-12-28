@@ -1,4 +1,5 @@
 import {fitReport} from './parcel-view.js';
+import {impactReport} from './impact-view.js';
 import {playLabel} from './play.mjs';
 import {flick} from './throw.mjs';
 import {gameBall} from './traffic.js';
@@ -6,7 +7,6 @@ import {T,V,group,ball,cyl} from '../src/kit.js';
 const $=id=>document.getElementById(id);
 function write(id,s){const node=$(id);if(node.textContent!==s)node.textContent=s}
 const events={kick:'Inspector kicked it',floor:'Ground bounce',wall:'Wall rebound',rack:'Shelf rebound',box:'Box impact',top:'Landed on a box',truck:'Truck contact',drop:'Ceiling drop'};
-const cue={scoop:'place',tip:'box',spill:'miss',bump:'box',kick:'miss',floor:'boop',wall:'box',rack:'box',box:'box',top:'place',truck:'miss',drop:'latch'};
 const cm=v=>Math.round(100*v)+' cm';
 function chart(rows){
   const c=$('orbGraph'),ctx=c.getContext('2d'),w=c.width,h=c.height;
@@ -41,7 +41,9 @@ function metrics(f){
   write('orbJobs',f.delivered+' · '+f.returned);
   write('orbKicks',f.kicks+' · '+f.bumps);
   write('orbLoads',f.clean+' of '+f.delivered);
-  write('orbSpills',f.strikes+' · '+f.spills);
+  write('orbStrikes',String(f.strikes));
+  write('orbSpills',f.saves+' · '+f.spills);
+  impactReport(f,write);
   write('orbWait',(f.waited||0).toFixed(1)+' s');
   chart(q.scores);
   fitReport(f.fitCheck,f.signal.task);
@@ -63,7 +65,7 @@ export function ballView(scene,objects,grid){
   const handler=document.createElement('button');
   handler.id='ballHandle';handler.hidden=true;handler.setAttribute('aria-label','Pick up and drop the ball');handler.title='Flick to throw or hold still to drop';
   grid.append(handler);
-  let camera,rect,state,game,pointer,serial=0,at=0;
+  let camera,rect,state,game,pointer,at=0;
   const ray=new T.Raycaster(),plane=new T.Plane(V(0,1,0),-.1);
   function locate(e){
     const x=(e.clientX-rect.left)/rect.width*2-1,y=1-(e.clientY-rect.top)/rect.height*2;
@@ -147,8 +149,6 @@ export function ballView(scene,objects,grid){
     }
     handler.hidden=!camera;
     if(reading&&stamp-at>115){metrics(f);at=stamp}
-    const result=serial!==f.serial?cue[f.event]:null;serial=f.serial;
-    return result;
   }
   function caption(f){
     if(f.hold){
@@ -163,7 +163,7 @@ export function ballView(scene,objects,grid){
     if(f.signal.loss)return 'Ball out of sight';
     return f.signal.path.length?'3 s forecast':'Finding the ball';
   }
-  return {draw,caption,skipDrop(){if(pointer&&!pointer.fromBall)pointer=null},start(g){game=g;serial=0},stop(){
+  return {draw,caption,skipDrop(){if(pointer&&!pointer.fromBall)pointer=null},start(g){game=g},stop(){
     release(true);handler.hidden=true;root.visible=piece.visible=false;game=camera=state=null;
   }};
 }

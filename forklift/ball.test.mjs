@@ -364,3 +364,67 @@ test('the private floor rotates automatically at one minute without revealing gr
   assert.notEqual(game.step(.1).grip,first.grip);
   assert.ok(!('grip' in game.frame().signal.view));
 });
+
+import {impactSound,microphone,listen,lastClip,locate} from '../caretaker/acoustics.mjs';
+import {threatToLoad,moveClamps,retention} from '../caretaker/protection.mjs';
+import {playState,advancePlay} from '../caretaker/play.mjs';
+import {sharedShift} from '../caretaker/trials.mjs';
+
+test('a stationary ball and an approaching helmet trigger protection without an actual kick',()=>{
+  const load={x:0,z:-16,y:.65,height:.7},ball={x:3,z:-16,y:.31};
+  const crew=[{point:{x:5,z:-16},path:[{x:4,z:-16,lead:.5}]}];
+  const risk=threatToLoad(ball,[],crew,load,()=>load);
+  assert.equal(risk,'Kick risk');
+  assert.equal(threatToLoad(null,[],crew,load,()=>load),null);
+  assert.equal(threatToLoad({...ball,x:1},[],[],load,()=>load),'Ball nearby');
+  assert.equal(threatToLoad(ball,[{...load,lead:.65}],[],load,()=>load),'Incoming ball');
+  const s={};
+  moveClamps(s,load,risk,.1);assert.equal(retention(s.brace),3.65);
+  moveClamps(s,load,risk,.23);assert.equal(retention(s.brace),6.8);
+  moveClamps(s,load,null,.4);assert.equal(s.brace,1);
+  moveClamps(s,null,null,.1);assert.equal(s.brace,0);
+});
+
+test('a clamp can catch a close shot but a strong one still spills and hits the ground later',()=>{
+  function strike(speed,brace){
+    const t={...bot,h:.84,speed:0},s=playState(room,[],t,1500);
+    const load={x:0,z:t.z-1.48,y:t.h,yaw:t.yaw,height:.7,id:2};
+    Object.assign(s,{kicker:2,kickAge:0,cool:2,brace,ball:orb(.67,load.z,-speed,0,t.h+.25)});
+    const step=()=>advancePlay(s,room,[],t,load,1,dt,false,'Kick risk');
+    step();
+    assert.equal(s.lastImpact.kind,'load');
+    return {s,step};
+  }
+  const a=strike(5,1);
+  assert.equal(a.s.saves,1);assert.equal(a.s.spills,0);
+  assert.equal(strike(5,0).s.spills,1);
+  const b=strike(8,1);
+  assert.equal(b.s.spills,1);assert.equal(b.s.saves,0);
+  for(let i=0;i<49;i++)b.step();
+  assert.equal(b.s.lastImpact.kind,'drop');assert.equal(b.s.lastImpact.kicker,2);
+  assert.equal(b.s.lastImpact.n,2);
+});
+
+test('the listener uses acoustic samples alone and can abstain on quiet or ambiguous hits',()=>{
+  const sense=(mat,v,d=1)=>listen(microphone(impactSound(mat,v,111),d,5)).verdict;
+  assert.equal(sense(0,2),'fragile');assert.equal(sense(0,7),'damage');
+  assert.equal(sense(2,7),'thud');assert.equal(sense(0,7,17),'faint');
+  const truck={x:0,z:0},a={track:1,x:0,z:2},b={track:2,x:0,z:4};
+  assert.equal(locate(truck,0,[a,b]),null);
+  assert.equal(locate(truck,0,[{...a,age:1}]),null);
+  assert.equal(locate(truck,0,[a,b],{x:0,z:2}).key,'t1');
+});
+
+test('a real floor strike binds the heard waveform to the visible box and kicker without serializing PCM',()=>{
+  const g=ballGame(sharedShift(5994987),938010);
+  let f;
+  for(let n=0;n<70;n++)f=g.step(.1);
+  const p=f.pose.play,hit=p.lastImpact;
+  assert.equal(hit.kind,'floor');assert.equal(hit.verdict,'damage');
+  assert.equal(hit.kicker,0);assert.equal(hit.key,'t1');
+  assert.deepEqual(p.warnings.t1,{kicker:0,verdict:'damage'});
+  assert.equal(lastClip(p).raw.length,2160);
+  assert.deepEqual(listen(lastClip(p).heard).verdict,hit.verdict);
+  assert.equal(lastClip(structuredClone(p)),undefined);
+  assert(JSON.stringify(p).length<6000);
+});

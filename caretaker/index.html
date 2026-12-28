@@ -3,8 +3,8 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- page metadata -->
 <link rel="icon" type="image/svg+xml" href="/pollen.svg">
-<link rel="stylesheet" href="/style.css?v=kick3">
-<script defer src="/app.js?v=kick3"></script></head>
+<link rel="stylesheet" href="/style.css?v=spatial1">
+<script defer src="/app.js?v=spatial1"></script></head>
 <body data-mode="map">
 <main id="lab">
   <section id="aboutPollen" aria-label="About this simulation">
@@ -112,6 +112,20 @@
         <canvas id="orbGraph" width="580" height="158" aria-label="Recent position errors for JEPA and baseline physics"></canvas>
         <div class="comparison"><span>JEPA<b id="orbJEPA"></b></span><span>Physics<b id="orbPhysics"></b></span></div>
         <p>Lower is better. Both predict from the same sensor readings. Each dot measures how far off the ball was one second later.</p>
+        <details id="impactDetails"><summary>What did the truck hear?</summary>
+          <div id="impactTrace" hidden>
+            <canvas id="impactWave" width="540" height="96" aria-label="180 milliseconds of impact sound at the truck"></canvas>
+            <span>Rattle · 60 to 150 ms</span>
+          </div>
+          <div class="trialData">
+            <div><span>Last impact</span><b id="impactSource">No impact</b></div>
+            <div><span>Last kick</span><b id="impactKick">No recent kick</b></div>
+            <div><span>Ring / rattle</span><b id="impactEnergy">Waiting</b></div>
+            <div><span>Sound check</span><b id="impactStatus">Waiting for a hit</b></div>
+          </div>
+          <p>A <strong class="fragile">gold glass</strong> means the box sounds fragile. A <strong class="damage">red crack</strong> means something may have broken.</p>
+          <p>The truck’s virtual mic compares the first 30 ms of ringing with later rattles in the shaded area. A signal filter checks high frequencies. Quiet hits and unclear directions get no badge. Muting your view leaves the sensor on.</p>
+        </details>
         <details id="fitDetails"><summary>QR scan &amp; shelf clearance</summary>
           <div class="trialData">
             <div><span>QR read by truck</span><b id="fitRead">??</b></div>
@@ -133,7 +147,7 @@
         <div class="trialData">
           <div><span>Delivered · shelved</span><b id="orbJobs"></b></div>
           <div><span>Clean deliveries</span><b id="orbLoads"></b></div>
-          <div><span>Load hits · spills</span><b id="orbSpills"></b></div>
+          <div><span>Saves · spills</span><b id="orbSpills"></b></div>
           <div><span>Ball stops &amp; recovery</span><b id="orbWait"></b></div>
           <div><span>Controller</span><b id="orbDecision"></b></div>
           <div><span>Ball tracking</span><b id="orbTrack"></b></div>
@@ -142,19 +156,20 @@
         </div>
         <details><summary>Inside the sensors</summary>
           <div class="trialData">
+            <div><span>Load hits</span><b id="orbStrikes"></b></div>
             <div><span>Visible tags · LiDAR rays</span><b id="orbSensors"></b></div>
             <div><span>Wheels · IMU</span><b id="orbOdo"></b></div>
             <div><span>Positions predicted</span><b id="orbChecks"></b></div>
           </div>
           <p>Four virtual cameras read markers and depth. Wheel travel and heading place them on a map. A 72-ray LiDAR scan can trigger a separate stop.</p>
           <p>A small JEPA model learned from 76,000 simulated examples. It uses the last three ball positions to predict flight, bounces and rolling. Geometry handles walls, racks and boxes. The physics baseline uses fixed gravity, bounce and rolling resistance.</p>
-          <p>The controller checks for a crossing every 0.1 seconds. It can only react to a kick once the ball moves. The inspectors’ choices and the floor grip are hidden.</p>
-          <p>A hit needs to reach the carton and close at 3.65 m/s or faster to cause a spill. Recovery takes 3.2 seconds. A clean delivery reaches the belt without a spill.</p>
+          <p>Every 0.1 seconds the truck checks for a nearby ball, an inspector lining up a kick or an incoming shot. It can brace before a kick, even while stopped. The inspector’s choice stays hidden.</p>
+          <p>Clamps close in 0.32 seconds. They raise the speed needed to knock a box loose from 3.65 to 6.8 m/s. A save counts only when the hit would have caused a spill. Recovery takes 3.2 seconds.</p>
         </details>
         <details><summary>How well did it predict?</summary>
           <p>On 2,000 new simulated lifts, predicted headroom missed by 1.4 mm on average. Of 1,928 lift choices, 10 left less than the target 4.5 cm margin. The simulator also checks the fit.</p>
-          <p>In 64 runs of 90 seconds each, the ball forecast missed by 68.6 cm on average at one second. Physics alone missed by 66.3 cm. Both saw the same 16,925 tracked examples, including surprise kicks.</p>
-          <p>33 of 64 trucks delivered a carton and put away a fallen box within 90 seconds. These tests used simulated sensors and no visitor edits. The chart above tracks your own run.</p>
+          <p>In 64 runs of 90 seconds each, the ball forecast missed by 68.3 cm on average at one second. Physics alone missed by 65.8 cm. Both saw the same 16,624 tracked examples, including surprise kicks.</p>
+          <p>The clamps saved 18 loads. Nine still fell. In 36 of 64 runs the truck delivered a carton and put away a fallen box within 90 seconds. These tests used simulated sensors without viewer edits.</p>
         </details>
       </div>
       <div id="trialRows"></div><div id="reading"></div>

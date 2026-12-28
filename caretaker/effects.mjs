@@ -1,5 +1,8 @@
+import {sampleRate} from './acoustics.mjs';
+import {spatialLevel,roomSounds,pipSource,bench} from './spatial.mjs';
+
 // The browser builds a small mono sound bank once, on the first user gesture.
-// No speech, network requests, extra stream fields or repeated audio rendering.
+// Per-impact contact sounds come from the same generator as the virtual mic.
 const rate=24000, tau=2*Math.PI;
 export function soundBank(ctx){
   const bank={};
@@ -94,11 +97,16 @@ export function soundBank(ctx){
     sweep(t,.23,286,544,.123,.45);sweep(t+.23,.21,488,263,.131,.6);
     friction(t,.41,.145,.15);clink(t+.392,1062,.18);
   }
+  clip('kick',.19);friction(0,.095,.48,.53);sweep(.004,.18,212,52,.48,4);
+  clip('step',.125);friction(.01,.1,.077,.4);sweep(0,.12,126,68,.092,5);
+  clip('bounce',.13);sweep(0,.115,298,115,.29,4);friction(0,.062,.17);
+  clip('crash',1.15);sweep(0,.66,167,37,.48,4);friction(0,.97,.51,.41);
+  clink(.03,249,.48);clink(.17,347,.46);clink(.51,758,.3);clink(.77,691,.14);
   return bank;
 }
 
 // One main accent per visible transition. Do not replay the past on join.
-export function cue(a,s){
+export function cue(a,s,includeLift=true){
   if(!a||s.frame!==a.frame+1||s.received-a.received>1800||s.now<a.now)return;
   if(a.stage!==s.stage){
     if(s.stage==='discard')return 'miss';
@@ -109,7 +117,7 @@ export function cue(a,s){
     if(s.stage==='waiting'&&a.stage!=='discard')return 'wake';
   }
   if(a.gear!==s.gear)return s.gear?'zip':'rack';
-  if(s.lift?.phase!==a.lift?.phase&&s.lift){
+  if(includeLift&&s.lift?.phase!==a.lift?.phase&&s.lift){
     return {impact:'short',short:'short',drive:'start',lift:'lift',carry:'reverse',lower:'lower',belt:'rollers',park:'park',ready:'unlock'}[s.lift.phase];
   }
   if(s.hand?.dropAt!=null&&a.hand?.dropAt==null)return 'drop';
@@ -138,37 +146,43 @@ export function motorFor(pose,truck){
 }
 
 export function effects(button,icon,notify){
-  let ctx,bank,output,on=true,prev,motor,starting=false;
+  let ctx,bank,output,on=true,prev,starting=false,lastFrame;
   try{on=localStorage.getItem('pollen.sound')!=='off'}catch{}
-  const active=new Set();
-  function play(name,loop=false,speed=1){
+  const active=new Set(),history=new Map(),motors=new Map();
+  const level=(camera,room,p)=>p?spatialLevel(camera,p,room.viewport):{gain:1,pan:0};
+  function play(camera,room,name,point,loop=false,speed=1,samples){
+    const mix=level(camera,room,point);
+    if(mix.gain<.003)return;
     const source=ctx.createBufferSource(),gain=ctx.createGain(),t=ctx.currentTime;
-    source.buffer=bank[name];source.loop=loop;source.playbackRate.value=speed;
-    if(loop){
-      gain.gain.setValueAtTime(0,t);
-      gain.gain.linearRampToValueAtTime(1,t+.085);
-    }
-    source.connect(gain);gain.connect(output);
-    const track={source,gain,name,stopAt:t+1.5};
+    const stereo=ctx.createStereoPanner?.();
+    if(samples){
+      source.buffer=ctx.createBuffer(1,samples.length,sampleRate);
+      source.buffer.getChannelData(0).set(samples);
+    }else source.buffer=bank[name];
+    source.loop=loop;source.playbackRate.value=speed;
+    gain.gain.value=loop?0:mix.gain;
+    if(loop)gain.gain.setTargetAtTime(mix.gain,t,.027);
+    source.connect(gain);
+    if(stereo){stereo.pan.value=mix.pan;gain.connect(stereo);stereo.connect(output)}
+    else gain.connect(output);
+    const track={source,gain,stereo,point,room:room.id,name,loop,mix,stopAt:t+1.5};
     source.onended=()=>{
-      source.disconnect();gain.disconnect();active.delete(track);
-      if(track===motor)motor=null;
+      source.disconnect();gain.disconnect();stereo?.disconnect();active.delete(track);
+      if(motors.get(track.key)===track)motors.delete(track.key);
     };
     active.add(track);source.start();
-    // Renew only while frames are coming in. A frozen page cannot hum forever.
     if(loop)source.stop(track.stopAt);
     return track;
   }
   function fade(track){
+    if(!active.delete(track))return;
+    motors.delete(track.key);
     const t=ctx.currentTime;
-    const level=track.gain.gain;
-    if(level.cancelAndHoldAtTime)level.cancelAndHoldAtTime(t);
-    else level.cancelScheduledValues(t);
-    level.setTargetAtTime(0,t,.012);
-    track.source.stop(t+.065);
+    track.gain.gain.setTargetAtTime(0,t,.007);
+    track.source.stop(t+.042);
   }
   function mute(){
-    prev=motor=null;
+    prev=lastFrame=null;history.clear();
     for(const track of active)fade(track);
   }
   function update(){
@@ -190,7 +204,6 @@ export function effects(button,icon,notify){
       }
       await ctx.resume();
       bank??=soundBank(ctx);
-      if(on&&!document.hidden&&ctx.state==='running')play('hello');
     }catch{
       on=false;update();notify('Sound isn’t available on this device.');
     }finally{starting=false}
@@ -208,31 +221,64 @@ export function effects(button,icon,notify){
     setTimeout(()=>{if(!on&&ctx?.state==='running')void ctx.suspend()},100);
   };
 
-  // Sample the exact pose being drawn. Stationary actions use one-shot cues,
-  // and motors stop at the end of the path even between server heartbeats.
-  return (pose,truck,t)=>{
+  // Update existing tails as well as motors while the viewer pans or zooms.
+  // Sounds that happened out of frame never replay when the camera returns.
+  return (t,camera,rooms,pose,crop=1)=>{
     if(!on||document.hidden||!bank||ctx?.state!=='running')return;
-    const s=pose.state;
-    if(t-s.received>1800||s.paused){
-      if(prev||motor)mute();
+    const s=pose?.state;
+    if(s&&(t-s.received>1800||s.paused)){
+      if(lastFrame!=null)mute();
       return;
     }
-    if(s!==prev){
-      const name=s.ballCue||cue(prev,s);
-      if(name){
-        const pitch=name==='pack'?1-.037*(s.hand?.parts?.length??1):name==='place'?1+.044*s.bench.length:1;
-        play(name,false,pitch);
+    if(t-lastFrame>450)mute();
+    lastFrame=t;
+    const visible=new Map(),running=new Set();
+    function motor(room,name,point,speed=1){
+      const key=room.id+'/'+name;
+      running.add(key);
+      const current=motors.get(key);
+      if(current){current.point=point;return}
+      const track=play(camera,room,name,point,true,speed);
+      if(track){track.key=key;motors.set(key,track)}
+    }
+    if(s){
+      const lab={id:'lab',viewport:{crop}};
+      visible.set(lab.id,lab);
+      if(s!==prev){
+        const name=cue(prev,s,false);
+        if(name){
+          const pitch=name==='pack'?1-.037*(s.hand?.parts?.length??1):name==='place'?1+.044*s.bench.length:1;
+          play(camera,lab,name,pipSource(name,pose),false,pitch);
+        }
+        prev=s;
       }
-      prev=s;
+      if(pose.path)motor(lab,'wheels',pose,s.hand?.box ? .91 : 1);
+      if(s.stage==='printing')motor(lab,'print',bench);
+      if(s.lift?.phase==='belt')motor(lab,'belt',{x:2,z:-10.82,y:.62});
     }
-    const next=motorFor(pose,truck);
-    if(next!==motor?.name){
-      if(motor)fade(motor);
-      motor=next?play(next,true,next==='wheels'&&s.hand?.box ? .91 : 1):null;
+    for(const room of rooms){
+      if(!room.pose)continue;
+      if(crop<1)room.viewport={crop};
+      visible.set(room.id,room);
+      const snap=roomSounds(room,history.get(room.id),
+        (name,point,clip)=>play(camera,room,name,point,false,1,clip),
+        (name,point)=>motor(room,name,point));
+      history.set(room.id,snap);
     }
-    if(motor){
-      const {source}=motor,now=ctx.currentTime;
-      if(motor.stopAt<now+.85){motor.stopAt=now+1.5;source.stop(motor.stopAt)}
+    for(const id of history.keys())if(!visible.has(id))history.delete(id);
+    for(const track of active){
+      const room=visible.get(track.room);
+      if(!room||track.loop&&!running.has(track.key)){fade(track);continue}
+      const mix=level(camera,room,track.point),now=ctx.currentTime;
+      if(mix.gain<.003){fade(track);continue}
+      if(Math.abs(mix.gain-track.mix.gain)>.003){
+        track.gain.gain.setTargetAtTime(mix.gain,now,.025);track.mix.gain=mix.gain;
+      }
+      if(track.stereo&&Math.abs(mix.pan-track.mix.pan)>.008){
+        track.stereo.pan.setTargetAtTime(mix.pan,now,.023);track.mix.pan=mix.pan;
+      }
+      // A frozen page cannot hum forever.
+      if(track.loop&&track.stopAt<now+.85){track.stopAt=now+1.5;track.source.stop(track.stopAt)}
     }
   };
 }

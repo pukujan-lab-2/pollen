@@ -1,7 +1,8 @@
 import {T,V,pi,group,box,ball,cyl,bar,ring,point,aura,batch,chrome,white,dark,mark,canvasTexture,panel} from '../src/kit.js';
 import {colors,parts} from './grid.mjs';
 import {inventory,seal} from './parcel-view.js';
-import {across,side,rise,channel,beam} from './slots.mjs';
+import {damageMarkers} from './impact-view.js';
+import {across,side,rise,channel,beam,reach} from './slots.mjs';
 import {patrol} from './person.js';
 import {homePlayers} from './match.mjs';
 import {deliveryPose} from './crossing.mjs';
@@ -250,10 +251,30 @@ function forklift(scene,twin){
     box(forks,sign*.219,-.037,1.184,.112,.074,1.094,chrome,.018);
   }
   batch(forks);
+  // Both pads fold inside the fork channels. At full rise they hug the
+  // carton but stay inside the 79 cm opening between shelf guides.
+  const pads=[-1,1].map(sign=>{
+    const jaw=group(base,0,0,reach);
+    box(jaw,0,.165,0,.035,.33,.55,dark);
+    box(jaw,sign*.019,.29,0,.012,.079,.56,mint);
+    box(jaw,sign*.019,.1,0,.012,.074,.56,safety);
+    batch(jaw);return jaw;
+  });
+  const clampRing=ring(base,0,.12,reach,.63,.036,mint);
   base.traverse(o=>o.castShadow=false);
   return (pose,now)=>{
     base.position.set(pose?.x??0,0,pose?.z??aisle);base.rotation.y=pose?.yaw??0;
     forks.position.y=pose?.h??.31;
+    const grip=pose?.play?.recovery?0:pose?.play?.brace||0;
+    clampRing.visible=grip>0;
+    if(grip)clampRing.scale.setScalar(1.35-.35*grip);
+    pads.forEach((jaw,i)=>{
+      jaw.visible=grip>0;
+      if(!grip)return;
+      jaw.position.x=(i?1:-1)*(.391-.023*Math.max(0,(grip-.65)/.35));
+      jaw.position.y=forks.position.y;
+      jaw.scale.y=Math.min(1,grip/.65);
+    });
     for(const wheel of wheels)wheel.rotation.x=(pose?.travel??0)/.29;
     beacon.visible=!!pose&&pose.phase!=='ready'&&Math.sin(now*12)>-.18;
   };
@@ -262,24 +283,28 @@ function forklift(scene,twin){
 export const offset=10,backshift=-4;
 function incident(scene){
   const puff=group(scene),pieces=[];
-  for(let i=0;i<24;i++){
-    const smoke=i>=14;
+  const flash=ring(puff,0,.12,0,.86,.044,'!#ffb233');
+  for(let i=0;i<36;i++){
+    const smoke=i>=24;
     const g=ball(puff,0,0,0,1,1,1,smoke?'#59627b':i%3?'!#ff7733':'!#ffe577',7);
     g.castShadow=false;pieces.push(g);
   }
   return (pose,now)=>{
-    puff.visible=pose?.phase==='impact'&&pose.remaining>23;
+    puff.visible=pose?.phase==='impact'&&pose.remaining>26.9;
     if(!puff.visible)return;
-    puff.position.set(pose.x,.64,pose.z);
+    const age=30-pose.remaining,fade=Math.min(1,Math.max(0,(3.1-age)*2.5));
+    puff.position.set(pose.x+.86*Math.sin(pose.yaw),0,pose.z+.86*Math.cos(pose.yaw));
+    flash.visible=age<.55;flash.scale.setScalar(.52+age*3.2);
     pieces.forEach((g,i)=>{
-      const smoke=i>=14,t=(now*(smoke?.6:1.57)+i*.237)%1,angle=i*2.39;
-      const r=.54*(1-t*.55),sz=(smoke?.15+.23*t:.26-.22*t)*Math.min(1,pose.remaining-23);
-      g.position.set(Math.sin(angle)*r+(smoke?t*.7:0),t*(smoke?2.6:1.46)+(smoke?1.04:.17),Math.cos(angle)*r);
-      g.scale.set(sz,sz*(smoke?1:2.38),sz);
+      const smoke=i>=24,spark=i<8,t=(age*(smoke?.61:1.8)+i*.237)%1,angle=i*2.39;
+      const r=spark?.42+1.16*t:.65*(1-t*.55),sz=(smoke?.19+.29*t:spark?.059:.32-.28*t)*fade;
+      g.position.set(Math.sin(angle)*r,.73+(spark?4*t*(1-t):t*(smoke?2.48:1.52))+(smoke?1.1:0),Math.cos(angle)*r);
+      g.scale.set(sz,sz*(smoke?1:2.47),sz);
     });
   };
 }
 export function depot(scene,twin,objects,shared=false){
+  const first=objects?.length;
   const {shell,packs}=building(scene,twin),drive=forklift(scene,twin),fire=incident(scene);
   if(objects)for(const [i,{pack,g}] of packs.entries()){
     objects.push({node:g,kind:'rack',name:'Bay '+bays[i].bay,size:[2.72,3.28,1.38],y:1.53,bay:bays[i].bay});
@@ -291,6 +316,7 @@ export function depot(scene,twin,objects,shared=false){
   if(carried)objects.push({node:carried,kind:'load',name:'Load',size:[.91,.85,.84]});
   const team=Array.from({length:5},(_,i)=>patrol(scene,objects,i)),orb=shared?sharedBall(scene):null;
   const floor=traffic(scene,objects),path=routeLines(scene,twin?'#57fff1':'#ffdf77');
+  const warnings=damageMarkers(scene,objects?.slice(first)??[]);
   const target=group(scene),glow=twin?'!#55e6ff':'!#ffca56';
   ring(target,0,0,0,.79,.026,glow);
   for(const side of [-1,1]){
@@ -312,7 +338,7 @@ export function depot(scene,twin,objects,shared=false){
     const trial=lift?.trial,slot=trial&&dockingPoint(lift.bay,trial);
     const factor=(layout?.width??100)/100;
     shell.scale.x=factor;
-    floor(pose?.floorBoxes?{debris:pose.floorBoxes}:layout,elapsed);
+    const cart=floor(pose?.floorBoxes?{debris:pose.floorBoxes}:layout,elapsed);
     path(elapsed>=4&&pose?.walk?.reason!=='blocked'?trial:null,pose?.phase==='blocked');
     // Preserve the original approach view for historical checkpoints.
     let vehicle=pose;
@@ -371,7 +397,8 @@ export function depot(scene,twin,objects,shared=false){
       }
     });
     restock(layout,packs,pose,lift);
-    return vehicle;
+    warnings(pose,pose?.floorBoxes??layout?.debris);
+    return cart;
   };
 }
 export function warehouseScene(scene,bot,objects){
@@ -394,9 +421,9 @@ export function warehouseScene(scene,bot,objects){
     update(s.lift,pose);
     card.visible=!!s.ticket?.carrying;
     const elapsed=s.layout.changed?(wall-s.layout.changed)/1000:8;
-    if(blue)twin(s.layout,blue.lift,blue.time,blue.pose,elapsed,true);
-    else twin(s.layout,s.lift,now,yellow??pose,elapsed,true);
-    warehouse(s.layout,s.lift,now,yellow??pose,elapsed,false);
+    const demoCart=blue?twin(blue.layout,blue.lift,blue.time,blue.pose,(wall-blue.layout.changed)/1000,true):
+      twin(s.layout,s.lift,now,yellow??pose,elapsed,true);
+    const cart=warehouse(s.layout,s.lift,now,yellow??pose,elapsed,false);
     payload.forEach((box,i)=>{
       const onBelt=!!pose&&pose.belt>=.55&&s.lift.part===parts[i];
       box.visible=onBelt||!!s.hand?.box&&parts[i]===s.hand.part;
@@ -410,6 +437,6 @@ export function warehouseScene(scene,bot,objects){
       box.position.y+=.94*Math.sin(t*pi);
       box.rotation.y=bot.rotation.y*t;box.scale.setScalar(1-.19*t);
     });
-    return pose;
+    return {truck:pose,demo:blue?.pose,yellow,demoCart,cart};
   };
 }

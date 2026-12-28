@@ -2,6 +2,7 @@ import {T,V,group,panel,box} from '../src/kit.js';
 import {parts} from './grid.mjs';
 import {codeName,stock,level,across,side,slotName} from './slots.mjs';
 import {label,parcelURL,parseParcel} from './qr.mjs';
+import {condition} from './impact-view.js';
 const $=id=>document.getElementById(id);
 const images=new Map();
 function image(parcel){
@@ -50,7 +51,7 @@ export function inventory(scene,objects){
     if(lastEpoch!==epoch){
       lastEpoch=epoch;stocked=Array.from({length:24},(_,j)=>stock(epoch,Math.floor(j/6),j%6));
     }
-    const active=lift?.trial,removed=lift&&pose&&['lift','carry','lower','belt','park','ready'].includes(pose.phase)
+    const active=lift?.trial,removed=lift&&pose&&active?.outcome!=='impact'&&['lift','carry','lower','belt','park','ready'].includes(pose.phase)
       ?parts.indexOf(lift.part)*6+(active?.slot??1):-1;
     const contents=pose?.shelves??stocked;
     const key=pose?.shelves?contents.map(v=>v?.id??'-').join(','):removed;
@@ -79,11 +80,11 @@ export function inventory(scene,objects){
 }
 export function viewerCard(){
   const card=$('parcelCard');
-  function show(parcel,scanned=false){
+  function show(parcel,scanned=false,warning){
     if(!parcel)return;
     const url=parcelURL(parcel);
     $('parcelName').textContent=parts[parcel.bay]+' · '+codeName(parcel);
-    $('parcelSize').textContent='Bay '+('ABCD'[parcel.bay])+' · '+Math.round(parcel.height*100)+' cm tall';
+    $('parcelSize').textContent='Bay '+('ABCD'[parcel.bay])+' · '+Math.round(parcel.height*100)+' cm tall'+condition(warning);
     $('parcelState').textContent=scanned?'Truck scanned this code':'Your view only. The truck has its own scanner.';
     $('parcelOpen').href=url;
     const code=image(parcel).image,canvas=$('parcelQR');
@@ -146,13 +147,13 @@ export function parcelTaps(surface,objects,current,inspect,skipDrop){
     }
     if(selected){
       skipDrop?.();
-      tap={x:e.clientX,y:e.clientY,parcel:selected.node.userData.parcel,kind:selected.kind};
+      tap={x:e.clientX,y:e.clientY,parcel:selected.node.userData.parcel,kind:selected.kind,warning:selected.node.userData.warning};
     }
   },true);
   surface.addEventListener('click',e=>{
     if(!tap||!current()||Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>5)return;
-    const {parcel,kind}=tap;tap=null;
-    inspect(parcel,kind);
+    const {parcel,kind,warning}=tap;tap=null;
+    inspect(parcel,kind,warning);
     e.stopImmediatePropagation();
   },true);
 }

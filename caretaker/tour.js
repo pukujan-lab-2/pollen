@@ -4,11 +4,11 @@ const $=id=>document.getElementById(id);
 const slides=[
   ['Meet Pip','One robot, five rooms and a greenhouse full of thirsty plants. Everyone here is watching the same Pip.'],
   ['Give Pip a problem','When the lab is free, choose New experiment. You pick the problem and the fix. Pip gets clues and has to build the right tool.'],
-  ['Mind the boxes','The restock cart has a habit of losing boxes. The blue room tests ten routes around them. Pip takes a checked route to the yellow truck.','route'],
+  ['Mind the boxes','The blue room spotlights two crash tests for every delivery. Pip takes a checked route to the yellow truck. Zoom in to hear each room.','route'],
   ['Hard hats, one ball','A gentle tap can roll under the cargo. A hard hit can knock it off. Try JEPA to take a shot in your own copy of the warehouse.','kick']
 ];
 const replaySlides=[
-  ['Aim for the cargo','Flick the ball at the moving load. A low shot can roll under it. A direct hit can knock it off the forks and cost the truck a few seconds.','kick'],
+  ['Aim for the cargo','Flick the ball at the cargo before the clamps close. A gold glass means the box sounds fragile. A red crack means something may have broken.','kick'],
   ['Watch the yellow dots','They show where the ball might go. An inspector can pick it up, change their mind or take a shot. Watch the dots change after a kick.','arc'],
   ['Can you beat physics?','Open Sensor report to see how far each forecast missed the ball after one second. The model and a physics formula get the same clues. Lower wins.'],
   ['Mystery delivery','Tap an orange box to see its QR code. The truck sees ?? until it gets a clear view. It needs an empty slot in the matching bay.','route'],

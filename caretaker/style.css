@@ -716,6 +716,13 @@ body:has(#introTour:not([hidden])) #clock{opacity:.48}
 @media(max-width:490px){.ballTest #cameraStrip{top:38px}}
 
 #orbGraph{width:100%;margin:.75em 0 .3em}
+#impactDetails{scroll-margin-top:46px}
+#impactWave{display:block;width:100%;border-radius:8px;margin:10px 0 4px}
+#impactTrace span{display:block;font:500 10px var(--mono);color:#b9dce1;text-align:center;padding-left:16.67%}
+#impactTrace+.trialData{margin-top:2px}
+#impactStatus{color:var(--aqu)}
+#ballReport .fragile,#impactStatus.fragile{color:#ffbf66}
+#ballReport .damage,#impactStatus.damage{color:#ff8989}
 #orbPhysics{color:#ffb464}
 #orbJEPA{color:#59f1ca}
 #floorGrip{display:flex;gap:4px;margin:8px 0}

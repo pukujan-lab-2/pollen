@@ -8,7 +8,7 @@ const runs=64,seconds=90;
 let delivered=0,recovered=0,picked=0,complete=0;
 const pickupTimes=[],shelfTimes=[];
 let observations=0,missed=0,brakes=0,legs=0,proactive=0,kicks=0,bumps=0,stalled=0;
-const scores=[],totals={clean:0,carries:0,feints:0,ignored:0,tips:0,truckHits:0,spills:0,strikes:0};
+const scores=[],totals={clean:0,carries:0,feints:0,ignored:0,tips:0,truckHits:0,spills:0,strikes:0,saves:0};
 for(let k=0;k<runs;k++){
   const game=ballGame(shiftFor(6001990+k),938000+k);
   let last,previous='',f,first=false,shelved=false;

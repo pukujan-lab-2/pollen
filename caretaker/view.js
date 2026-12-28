@@ -124,7 +124,7 @@ export function view(motion,sound){
   const pads=studio(scene),bot=rover(scene);bot.scale.setScalar(1.05);bot.position.set(-6,.32,5);
   const parcels=[],inspect=viewerCard();
   const equipment=warehouseScene(scene,bot,parcels),assemble=workshop(scene,bot,pads);
-  parcelTaps(canvas,parcels,()=>({camera,rect:canvas.getBoundingClientRect()}),parcel=>inspect(parcel));
+  parcelTaps(canvas,parcels,()=>({camera,rect:canvas.getBoundingClientRect()}),(parcel,kind,warning)=>inspect(parcel,false,warning));
   bot.traverse(o=>{o.castShadow=false});
   point(bot,0,.52,0,'#35efb9',2.3,2.25);
   const alert=point(scene,6.5,2.9,-4.8,'#ff642c',0,6);
@@ -178,8 +178,7 @@ export function view(motion,sound){
     }
     const now=pose.now;
     assemble(s,now);
-    const truck=equipment(s,now);
-    sound(pose,truck,t);
+    const {truck,demo,yellow,demoCart,cart}=equipment(s,now);
     const dispatch=follow&&!pan&&operating&&truck&&truck.phase!=='ready';
     const r=s.run;
     alert.intensity=r?.scene&&r.healed==null?12+Math.sin(now*5)*8:0;
@@ -214,6 +213,10 @@ export function view(motion,sound){
     viewX+=((w-span)/2-viewX)*f;viewY+=((bottom-top)/2-viewY)*f;
     panScale=2*dist*Math.tan(13*pi/180)/h;
     camera.lookAt(look);camera.setViewOffset(w,h,viewX,viewY,w,h);camera.updateMatrixWorld();
+    sound(t,camera,[
+      {id:'blue',pose:demo,x:-offset,z:backshift,cart:demoCart},
+      {id:'yellow',pose:yellow??truck,x:offset,z:backshift,cart}
+    ],pose,span/w);
     const [bx,by]=coords(bot.position.clone().add(V(0,s.hand?.tool?2.47:1.84,0)));
     const bW=bubble.offsetWidth,bH=bubble.offsetHeight;
     // Leave the warehouse controls and the forklift visible while Pip talks.
@@ -266,9 +269,12 @@ export function view(motion,sound){
       toggle.style.left=tx+'px';toggle.style.top=ty+'px';
     }
     const [sx,sy]=coords(V(-offset,5.82,-26.42+backshift)),pin=$('simPin');
+    const tag=demo?.phase==='impact'?'Rack hit':demo?.phase==='return'?'Backing out':
+      demo?.phase==='ready'?'Parked':s.simulation?.stress?'Stress test':'Delivery';
+    if(pin.lastChild.nodeValue!=='JEPA · '+tag)pin.lastChild.nodeValue='JEPA · '+tag;
     pin.hidden=sx<44||sx>span-44||sy<top-25||sy>h-bottom-2||(!dock.hidden&&mobile);
     if(!pin.hidden){
-      pin.style.left=sx+'px';pin.style.top=Math.max(top+16,sy-13)+'px';
+      pin.style.left=sx+'px';pin.style.top=Math.max(top+16,sy-44)+'px';
     }
     pins.forEach((el,i)=>{
       let [u,v]=coords(i===4?V(0,1.9,-14.45):V(...rooms[keys[i+1]].pin));

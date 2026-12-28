@@ -13,7 +13,7 @@ const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 const write=(el,s)=>{if(el.textContent!==s)el.textContent=s};
 const clock=ms=>[Math.floor(ms/60000),Math.floor(ms/1000)%60].map(n=>String(n).padStart(2,'0')).join(':');
 const period=trialSeconds*1000;
-const modelURL='/fork-model.js?v=kick3';
+const modelURL='/fork-model.js?v=spatial1';
 const rowsFor=book=>book.runs.map(row=>({...row,bay:book.bay}));
 function tile(grid,click){
   const el=document.createElement('button');
@@ -54,7 +54,7 @@ export async function showReplay(sound){
   let game,air,practice,undo,initialCrates,editId;
   let direction=0,labels=true;
   let current,live,local,focus=0,inside=false,held,selectedAt=0;
-  let engine,loading,editing=false,drive,frame,pending,deferred,lastChange=0,latest,cycle,frameId=0;
+  let engine,loading,editing=false,drive,frame,pending,deferred,lastChange=0,latest,cycle;
   let yaw=.105,angle=.87,zoom=1,dim=true,skew=0,previous=0,readAt=0;
   const now=()=>performance.now()+skew;
   const panes=Array.from({length:4},(_,i)=>tile(grid,()=>{if(!focus&&panes[i].row)select(panes[i].row.trial.number)}));
@@ -227,6 +227,10 @@ export async function showReplay(sound){
     if(!summary.hidden)summary.scrollTop=0;
   };
   $('dismissReport').onclick=()=>{summary.hidden=true;sync();$('reportToggle').focus()};
+  $('impactDetails').addEventListener('toggle',({target})=>{
+    if(target.open&&target.getBoundingClientRect().bottom>summary.getBoundingClientRect().bottom)
+      target.scrollIntoView({block:'start'});
+  });
   $('restoreLive').onclick=()=>{local=null;editor.previous(null);all();poll()};
   let gesture,original;
   function predict(layout){
@@ -307,7 +311,7 @@ export async function showReplay(sound){
       // Rigid mount just above the overhead guard. Keep the horizon steady
       // as the forks move, with the loaded carton below the line of sight.
       cab.position.set(pose.x+a*.24,2.53,pose.z+b*.24);
-      cab.lookAt(pose.x+a*2.95,.43,pose.z+b*2.95);return cab;
+      cab.lookAt(pose.x+a*2.95,.43,pose.z+b*2.95);cab.updateMatrixWorld();return cab;
     }
     const tilt=angle,heading=yaw;
     const phoneHUD=focus&&rect.width<640;
@@ -321,7 +325,7 @@ export async function showReplay(sound){
   }
   parcelTaps(grid,objects,()=>focus&&panes[0].bounds&&{
     camera:inside?cab:overhead,rect:panes[0].bounds
-  },(parcel,kind)=>inspect(parcel,!!game&&(kind==='load'||!!air?.signal.map.boxes.find(b=>b.scan?.id===parcel.id))),
+  },(parcel,kind,warning)=>inspect(parcel,!!game&&(kind==='load'||!!air?.signal.map.boxes.find(b=>b.scan?.id===parcel.id)),warning),
     ()=>orb.skipDrop());
   function render(t){
     requestAnimationFrame(render);
@@ -385,6 +389,7 @@ export async function showReplay(sound){
     const status=game?air.delivered+' delivered · '+air.returned+' shelved · '+air.spills+' spill'+(air.spills===1?'':'s'):local?'Your copy · '+page.book.passed+'/10 clear':held?'Route '+focus+' · '+frame.pose.walk.stops+' stops':
       elapsed<4.6?'Restocking…':remaining?'New layout in '+clock(remaining):'Waiting for the truck';
     write($('simClock'),status);
+    const sources=[];
     gl.setScissorTest(false);gl.clear();gl.setScissorTest(true);
     for(let i=0;i<(focus?1:4);i++){
       const pane=panes[i],rect=pane.bounds;
@@ -392,14 +397,12 @@ export async function showReplay(sound){
       const n=focus||order[i],row=page.rows[n-1],q=row.trial;
       pane.row=row;
       const {lift,time,pose}=game?air:focus?frame:launchTrial(page,row,Math.max(0,step)*.00155,page.layout.epoch);
-      draw(practice??pending??page.layout,lift,time,pose,game?10:elapsed,inside);
+      const cart=draw(practice??pending??page.layout,lift,time,pose,game?10:elapsed,inside);
       const camera=cameraFor(rect,pose);
       if(focus&&!inside)editor.draw(camera,rect);
-      const ballCue=game?orb.draw(air,camera,rect,!summary.hidden,t):null;
-      if(i===0&&sound){
-        const state={ballCue,received:t,frame:++frameId,now:t,bench:[],lift:focus?pose:null};
-        sound({state},state.lift,t);
-      }
+      if(game)orb.draw(air,camera,rect,!summary.hidden,t);
+      const viewport=focus?null:{center:(rect.left+rect.right)/canvas.clientWidth-1,width:rect.width/canvas.clientWidth,volume:.32};
+      sources.push({id:game?'sensor':'route'+n,pose,viewport,seat:inside,cart});
       const bottom=canvas.clientHeight-rect.bottom;
       gl.setViewport(rect.left,bottom,rect.width,rect.height);
       gl.setScissor(rect.left,bottom,rect.width,rect.height);gl.render(scene,camera);
@@ -425,6 +428,7 @@ export async function showReplay(sound){
       pane.progress.style.transform='scaleX('+clamp(focus?time/row.seconds:step/period,0,1)+')';
       if(!summary.hidden&&t-readAt>100){track(pose);readAt=t}
     }
+    sound?.(t,inside?cab:overhead,sources);
   }
   if(location.hash!=='#trials')loadModel();
   sync();requestAnimationFrame(render);await poll();

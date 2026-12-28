@@ -1,17 +1,18 @@
 // Home warehouses share one deterministic clock. The server runs the live
 // delivery once. Clients reproduce the same steps from a seed and an anchor,
 // so spectators never need a stream of ball or joint coordinates.
-import {boundaries,distance,clamp} from './arena.mjs';
+import {boundaries,distance} from './arena.mjs';
 import {workers,playState,advancePlay,feedback} from './play.mjs';
 import {pilot,decideCrossing,distanceToTruck} from './crossing.mjs';
 import {helmet} from './inspector.mjs';
 import {liftPose,aisle,bays} from './fulfillment.mjs';
 import {predictWalk} from './walker-model.mjs';
 import {forecast} from './flight.mjs';
+import {threatToLoad} from './protection.mjs';
 
 const idle={x:0,z:aisle,yaw:0,h:.31,speed:0,phase:'ready'};
 const loadAt=p=>['carry','lift'].includes(p.phase)?
-  {x:p.cargo[0],z:p.cargo[2],y:p.cargo[1],yaw:p.yaw,height:p.parcelHeight}:null;
+  {id:p.parcelId,x:p.cargo[0],z:p.cargo[2],y:p.cargo[1],yaw:p.yaw,height:p.parcelHeight}:null;
 const roomOf=new WeakMap();
 function room(layout){
   if(!roomOf.has(layout))roomOf.set(layout,boundaries(layout));
@@ -43,7 +44,7 @@ export function parked(layout,now,anchor){
 export function deliveryPilot(layout,at,anchor){
   const p=pilot(layout.epoch);
   p.match=true;p.field=clone(parked(layout,at,anchor));
-  p.initial={kicks:p.field.play.kicks,spills:p.field.play.spills};
+  p.initial={kicks:p.field.play.kicks,spills:p.field.play.spills,saves:p.field.play.saves||0};
   p.field.i=0;
   return p;
 }
@@ -51,7 +52,22 @@ export function handoff(p,at){
   const {play,boxes}=p.field;
   return {at,field:{play,boxes,i:0,samples:[],helmets:[]}};
 }
-function at(lift,t){const p=liftPose(lift,lift.started+t);p.parcelHeight=lift.trial.parcel?.height;return p}
+// Hosts and viewers start the next trial at the dock with the same crew and ball.
+export function startDemo(row){
+  const {layout,trial,bay,anchor}=row;
+  const p=pilot(layout.epoch,0,2.6);
+  p.field=anchor?clone(anchor):fresh(layout,layout.epoch+371);
+  const lift={trial,started:0,bay,part:bays.find(b=>b.bay===bay).part,demo:true};
+  return {p,lift};
+}
+export function demoTime(row,wall){
+  return Math.max(0,(wall-row.start)*.00118);
+}
+function at(lift,t){
+  const p=liftPose(lift,lift.started+t);
+  p.parcelHeight=lift.trial.parcel?.height;p.parcelId=lift.trial.parcel?.id;
+  return p;
+}
 function observe(p,r){
   const f=p.field,b=f.play.ball;
   f.humans=workers(f.play).map((w,i)=>{
@@ -70,6 +86,10 @@ function observe(p,r){
 function control(lift,p,r){
   const f=p.field,s=f.play;
   observe(p,r);
+  const current=at(lift,p.time);
+  f.threat=threatToLoad(f.samples.at(-1),f.path,
+    f.humans.map((path,i)=>({point:f.helmets[i].at(-1),path})),
+    loadAt(current),dt=>loadAt(at(lift,p.time+p.rate*dt)));
   let decision={rate:1,reason:'clear'};
   for(const [i,path] of f.humans.entries()){
     const q=decideCrossing(lift,p.time,p.rate,f.helmets[i].at(-1),path);
@@ -78,7 +98,6 @@ function control(lift,p,r){
   }
   if(s.recovery>0)return {rate:0,reason:'recover'};
   if(!decision.rate)return decision;
-  const current=at(lift,p.time);
   if(!['carry','drive','park'].includes(current.phase))return decision;
   for(const b of f.path){
     if(b.lead>1.4)break;
@@ -117,7 +136,7 @@ export function advanceMatch(lift,p,seconds,layout){
       if(!loadAt(before)){p.spillsAtPickup=s.spills;feedback(s,'Protect the load')}
     }
     if(pose.phase==='belt'&&before.phase!=='belt')feedback(s,p.spillsAtPickup===s.spills?'Delivered safely':'Delivered after recovery');
-    advancePlay(s,r,f.boxes,pose,load,layout.grip,1/30,true);
+    advancePlay(s,r,f.boxes,pose,load,layout.grip,1/30,true,f.threat);
     p.time=nextTime;f.i++;p.k=Math.floor(f.i/3);
   }
 }
@@ -144,15 +163,10 @@ export function homePlayers(){
       const {play,boxes}=parked(layout,now,s.playAnchor);
       yellow={...idle,play,floorBoxes:boxes,walk:{worker:play.worker,people:workers(play).map(worker=>({worker}))}};
     }
-    if(row){
-      const elapsed=clamp((wall-row.start)/1000,0,22)*1.55;
-      if(!blue||blue.start!==row.start||blue.last>elapsed||blue.epoch!==layout.epoch){
-        const p=pilot(layout.epoch,0,2.6);
-        p.field=fresh(layout,layout.epoch+Math.floor(row.start/1000));
-        blue={start:row.start,epoch:layout.epoch,p,lift:{trial:row.trial,started:0,bay:row.bay,part:bays.find(b=>b.bay===row.bay).part}};
-      }
-      blue.last=elapsed;advanceMatch(blue.lift,blue.p,elapsed,layout);
-      twin={pose:compose(blue.lift,blue.p),lift:blue.lift,time:blue.p.time};
+    if(row?.layout){
+      if(!blue||blue.start!==row.start)blue={start:row.start,...startDemo(row)};
+      advanceMatch(blue.lift,blue.p,demoTime(row,wall),row.layout);
+      twin={pose:compose(blue.lift,blue.p),lift:blue.lift,time:blue.p.time,layout:row.layout};
     }
     return {yellow,twin};
   };

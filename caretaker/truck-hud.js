@@ -82,7 +82,8 @@ export function truckHUD(objects){
       if(kind==='slot'){el.hidden=true;continue}
       const box=kind==='box'&&pose.signal?.map.boxes.find(b=>b.i===o.index);
       const scan=box?.scan;
-      const skipLabel=compact&&(kind==='box'&&o.index!==focusBox||kind==='rack'||kind==='worker'&&pose.signal)||
+      const shortCode=compact&&scan&&node.userData.warning;
+      const skipLabel=compact&&(kind==='box'&&o.index!==focusBox&&!shortCode||kind==='rack'||kind==='worker'&&pose.signal)||
         kind==='worker'&&(pose.walk?.people?.length??1)>1&&o.index!==pose.play?.worker.id;
       const targetBay=pose.signal?'ABCD'[kind==='load'?pose.load?.bay:pose.signal.task.bay]:row.bay;
       if(!node.visible||pose.signal&&kind==='rack'&&pose.signal.task.kind==='retrieve'||o.bay&&o.bay!==targetBay||kind==='load'&&!loaded||
@@ -108,13 +109,14 @@ export function truckHUD(objects){
       if(skipLabel){label.hidden=true;continue}
       const distance=Math.hypot(pose.x-node.position.x,pose.z-node.position.z);
       const cargo=node.userData.parcel;
-      const text=kind==='load'&&cargo?parts[cargo.bay]+' · '+Math.round(cargo.height*100)+' cm':
+      const text=shortCode?codeName(scan):kind==='load'&&cargo?parts[cargo.bay]+' · '+Math.round(cargo.height*100)+' cm':
         pose.signal&&kind==='box'?(scan?codeName(scan)+' · '+parts[scan.bay]:'?? · '+distance.toFixed(1)+' m'):
         o.name+' · '+(kind==='load'?Math.round(pose.h*100)+' cm up':distance.toFixed(1)+' m');
       if(label.textContent!==text)label.textContent=text;
-      const lw=Math.max(w<500?92:108,text.length*(w<500?6.3:7.5)+15);
+      const lw=shortCode?36:Math.max(w<500?92:108,text.length*(w<500?6.3:7.5)+15);
       const left=limit((l+r-lw)/2,6,w-lw-6);
-      const top=[t-21,b+3,t+3].find(v=>v>=(h<395?39:w<640?84:52)&&v<h-40&&
+      const positions=node.userData.warning?[b+3,t+3]:[t-21,b+3,t+3];
+      const top=positions.find(v=>v>=(h<395?39:w<640?84:52)&&v<h-40&&
         !(v>h-150&&left+lw>w-154)&&!occupied.some(a=>Math.abs(a.left-left)<lw&&Math.abs(a.top-v)<22));
       label.hidden=top==null;
       if(top!=null){

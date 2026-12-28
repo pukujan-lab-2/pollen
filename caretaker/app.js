@@ -169,7 +169,7 @@ function roomInfo(){
   const data={
     1:['Workshop','Pip prints tools from up to four parts. Failed tools stay in the Recycle bin. They don’t refill the shelves.'],
     2:['Supply room','Pip can take up to four parts to the workshop in one backpack. The warehouse supplies one replacement at a time.'],
-    5:['Warehouse','The restock cart drops orange boxes around the warehouse. Blue tests ten routes. Yellow takes a checked route for Pip. Tap a box to scan its QR code.'],
+    5:['Warehouse','Blue spotlights two crash tests for every delivery. Yellow takes a checked route for Pip. Zoom in to hear the trucks or tap a box to scan its QR code.'],
     6:['Backpack rack','Pip leaves the empty backpack here before operating the forklift or carrying a printed tool.']
   }[station];
   txt('stationTitle',data[0]);txt('stationCopy',data[1]);
@@ -332,7 +332,7 @@ function paint(now){
   if($('panel').open&&recap?.offsetWidth&&recap.dataset.run===preview?.id)animate(recap,preview.scene,phase,5,100);
 }
 const how=`<button class="forkLink" id="reopenTour">Take the tour</button> <a class="forkLink" href="/forklift">Try the forklift ↗</a><h3>One shared lab</h3><p>Everyone watches the same experiment. When the lab is free, one visitor can start the next one. After 15 minutes without viewers, Pip can practice an existing scenario. Busy intervals are skipped. Your camera moves independently.</p>
-<h3>Look around</h3><p>Swipe to move. Use two fingers to turn or pinch to zoom. With a mouse, drag to turn or Shift-drag to move. Tap Follow Pip to return. Tap the speaker in camera controls to mute Pip’s beeps, wheels and workshop. Your browser makes the sounds just for you. Tap the greenhouse icon to open a small live view. Drag it anywhere or use the arrow keys. Tap outside to close it. Numbers on the boxes and beside the parts show what’s left in storage.</p>
+<h3>Look around</h3><p>Swipe to move. Use two fingers to turn or pinch to zoom. With a mouse, drag to turn or Shift-drag to move. Tap Follow Pip to return. Zoom in to hear nearby sounds. Pan away and they fade. The speaker button mutes your view. Tap the greenhouse icon to open a small live view. Drag it anywhere or use the arrow keys. Tap outside to close it. Numbers on the boxes and beside the parts show what’s left in storage.</p>
 <h3>Behind the glass</h3><p>Pip can carry four parts in the backpack. If a shelf is empty, Pip returns the bag, walks to the warehouse computer and sends a forklift to the right bay. The belt brings one box through the wall. The pickup hatch unlocks once the forklift is parked. Pip carries the box to storage.</p>
 <h3>One problem at a time</h3><p>Choose a disruption and what stops it. DeepSeek draws the scene and makes decisions. Mistral steps in if a request fails. Pip’s language model gets a clue on arrival. The correct tool stays hidden.</p>
 <h3>What Pip can do</h3><p>At the greenhouse, Pip selects a tool. At the workshop, Pip writes a short program to fetch, return, assemble and use parts. The simulator moves Pip, checks the rules and runs scheduled visits, including when this tab closes.</p>

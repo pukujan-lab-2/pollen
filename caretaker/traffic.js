@@ -128,6 +128,7 @@ export function traffic(scene,objects){
       warning.position.set(o.x,.136,o.z);
       warning.scale.setScalar(1+.036*Math.sin(elapsed*4+i));
     });
+    return cart.visible?cart.position:null;
   };
 }
 export function routeLines(scene,color){

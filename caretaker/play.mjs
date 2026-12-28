@@ -1,4 +1,6 @@
 import {side as cartonSide} from './slots.mjs';
+import {hearHit} from './acoustics.mjs';
+import {moveClamps,retention,looseLimit} from './protection.mjs';
 // All choices belong to the simulated inspector. Controllers see motion,
 // never a destination, a decision, the random stream or a future kick.
 import {available,rectangle,crate,distance,clamp,orb,radius,drift,bounce,tile,tip} from './arena.mjs';
@@ -61,6 +63,7 @@ export function dropBall(s,room,boxes,t,p,v){
     v={x:Math.sin(a)*speed,z:Math.cos(a)*speed};
   }
   s.ball=orb(p.x,p.z,v?.x??0,v?.z??0);
+  s.kicker=null;
   if(auto)s.ball.twist=(roll(s)<.5?-1:1)*(5+roll(s)*10);
   abandon(s,0);
   s.hold=false;s.quiet=0;s.drops++;emit(s,'drop');return true;
@@ -73,8 +76,8 @@ export function workers(s){
 export function playState(room,boxes,t,seed,count=1){
   const worker={id:0,x:0,z:-20,yaw:0,travel:0,speed:0,paused:false,kick:0};
   const s={team:[],rng:(seed+158)>>>0,worker,mode:'walk',cool:0,rest:0,goal:null,hold:false,quiet:0,
-    serial:0,kicks:0,drops:0,bumps:0,rebounds:0,carries:0,feints:0,ignored:0,tips:0,
-    strikes:0,spills:0,truckHits:0,recovery:0,wobble:0,feedback:'',feedbackTime:0};
+    acousticSeed:seed>>>0,serial:0,kicks:0,drops:0,bumps:0,rebounds:0,carries:0,feints:0,ignored:0,tips:0,
+    strikes:0,spills:0,saves:0,brace:0,truckHits:0,recovery:0,wobble:0,feedback:'',feedbackTime:0};
   for(let i=0;i<400;i++){
     const p=point(s,room);
     if(p.z<-23.5||p.z>-16.9||!clear(room,p,1.05,boxes,hull(t))||distance(p,t)<3.8)continue;
@@ -92,7 +95,7 @@ export function playState(room,boxes,t,seed,count=1){
   return s;
 }
 export function holdBall(s,p){
-  abandon(s,0);s.hold=true;s.quiet=0;s.ball=orb(p.x,p.z);
+  abandon(s,0);s.hold=true;s.quiet=0;s.kicker=null;s.ball=orb(p.x,p.z);
 }
 const handling=s=>['scoop','carry','set'].includes(s.mode);
 function planShot(s,boxes,t,load){
@@ -125,6 +128,7 @@ function strike(s,boxes,t,load){
   w.kick=.39;w.kickYaw=w.yaw=yaw;w.speed=0;
   Object.assign(b,{vx:Math.sin(yaw)*speed,vz:Math.cos(yaw)*speed,vy,twist});
   s.lastShot=shot;s.quiet=0;s.kicks++;
+  s.kicker=w.id;s.kickAge=0;s.kickPoint={x:b.x,z:b.z};
   abandon(s,1.8+roll(s)*3.5);s.rest=.42;emit(s,'kick');
 }
 function consider(s,room,boxes,truck){
@@ -236,12 +240,18 @@ export function cargoHit(b,load){
   return speed;
 }
 export function feedback(s,text,time=1.6){s.feedback=text;s.feedbackTime=time}
-export function advancePlay(s,room,boxes,t,load,grip,dt,fixed=false){
+export function advancePlay(s,room,boxes,t,load,grip,dt,fixed=false,threat=null,signal=null){
+  moveClamps(s,load,threat,dt);
+  if(s.kicker!=null)s.kickAge+=dt;
   s.age+=dt;
   s.feedbackTime=Math.max(0,s.feedbackTime-dt);
   s.wobble=Math.max(0,s.wobble-dt);
   if(s.recovery>0){
     s.recovery=Math.max(0,s.recovery-dt);
+    if(s.fall&&s.recovery<=3.2-.39){
+      hearHit(s,t,s.fall,Math.sqrt(19.62*Math.max(.04,s.fall.y-.112)),'drop');
+      s.fall=null;
+    }
     if(!s.recovery)feedback(s,'Load recovered');
   }
   const people=workers(s);
@@ -263,7 +273,8 @@ export function advancePlay(s,room,boxes,t,load,grip,dt,fixed=false){
   }
   if(!s.hold&&!handling(s)){
     const b=s.ball;
-    const struck=bounce(b,dt,room,boxes,grip,tile(t.x,t.z,1.36,1.96,t.yaw,1.84));
+    const struck=bounce(b,dt,room,boxes,grip,tile(t.x,t.z,1.36,1.96,t.yaw,1.84),
+      (box,v)=>hearHit(s,t,box,v,'floor',boxes,signal));
     if(struck){
       if(s.age>.7||struck!=='floor')emit(s,struck);
       if(struck==='box')s.bumps++;else s.rebounds++;
@@ -273,8 +284,12 @@ export function advancePlay(s,room,boxes,t,load,grip,dt,fixed=false){
       const strength=cargoHit(b,load);
       if(strength>0){
         s.strikes++;s.wobble=.56;
-        if(strength>=3.65){
+        if(strength>.9)hearHit(s,t,load,strength,'load');
+        if(strength>=retention(s.brace)){
+          s.fall={...load,...along(load,t.yaw,.34),kicker:s.lastImpact.kicker};
           s.recovery=3.2;s.spills++;emit(s,'spill');feedback(s,'Box dropped',1.5);
+        }else if(strength>=looseLimit){
+          s.saves=(s.saves||0)+1;s.wobble=.18;emit(s,'save');feedback(s,'Clamps held!',2);
         }else {emit(s,'bump');feedback(s,'Load wobbling')}
       }
     }
@@ -291,6 +306,9 @@ export function advancePlay(s,room,boxes,t,load,grip,dt,fixed=false){
   s.tips=tips;
 }
 export function playLabel(s){
+  if(s.threat&&!s.recovery&&!(s.feedbackTime&&s.feedback==='Clamps held!')){
+    return s.brace<1?'Bracing for ball':s.threat+' · Clamped';
+  }
   if(s.feedbackTime>0)return s.feedback;
   if(s.recovery>0)return 'Picking it back up';
   if(s.mode==='carry'||s.mode==='scoop')return 'Inspector has the ball';

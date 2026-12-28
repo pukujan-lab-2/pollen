@@ -334,7 +334,8 @@ function operate(s){
     if(p.match)advanceMatch(s.lift,p,s.now-started,s.layout);
     else advancePilot(s.lift,p,s.now-started);
     if(p.stops>stops)say(s,p.reason==='ball'?'Ball incoming. I’m braking.':p.reason==='recover'?'Box down. I’ll lift it again.':'Inspector crossing. I’ll wait for a clear lane.','Warehouse');
-    if(p.field)log.ball={kicks:p.field.play.kicks-p.initial.kicks,brakingSeconds:(p.ballChecks||0)/10,dropped:p.field.play.spills-p.initial.spills};
+    if(p.field)log.ball={kicks:p.field.play.kicks-p.initial.kicks,brakingSeconds:(p.ballChecks||0)/10,dropped:p.field.play.spills-p.initial.spills,
+      saved:(p.field.play.saves||0)-(p.initial.saves||0)};
     log.patrol={stops:p.stops,yieldSeconds:p.wait/10,slowedSeconds:p.slow/10,checks:p.checks};
   }
   const phase=liftPose(s.lift,p?started+p.time:s.now).phase;

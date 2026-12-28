@@ -74,7 +74,7 @@ export function ballGame(layout,seed=layout.epoch){
       if(!reading||reading.id!==target.parcel.id||reading.bay!==target.parcel.bay||
          !shelves.some((v,k)=>!v&&Math.floor(k/6)===reading.bay))return;
       carriedAt=play.spills;feedback(play,'Protect the load');
-      t.load={...target.parcel,reading,yaw:target.yaw-t.yaw};boxes.splice(i,1);picked++;
+      t.load={...target.parcel,track:target.track,reading,yaw:target.yaw-t.yaw};boxes.splice(i,1);picked++;
     }else if(kind==='supply'){
       if(t.load||!shelves[slot]||Math.cos(err)>-.98)return;
       const parcel=shelves[slot];
@@ -134,8 +134,8 @@ export function ballGame(layout,seed=layout.epoch){
     if(play.recovery){bot.speed=0;bot.accel=0}
     else {moveTruck();forks()}
     const a=Math.sin(bot.yaw),b=Math.cos(bot.yaw);
-    const load=bot.load&&{x:bot.x+reach*a,z:bot.z+reach*b,y:bot.h,height:bot.load.height,yaw:bot.yaw,vx:a*bot.speed,vz:b*bot.speed};
-    advancePlay(play,room,boxes,bot,load,grip,tick);
+    const load=bot.load&&{id:bot.load.id,track:bot.load.track,x:bot.x+reach*a,z:bot.z+reach*b,y:bot.h,height:bot.load.height,yaw:bot.yaw,vx:a*bot.speed,vz:b*bot.speed};
+    advancePlay(play,room,boxes,bot,load,grip,tick,false,signal.threat,signal);
     bot.recovering=play.recovery>0;
     if(steps%12===0)signal=observe();
   }

@@ -6,6 +6,7 @@ import {predictWalk} from './walker-model.mjs';
 import {dispatchCargo,reach} from './cargo.mjs';
 import {slotAt} from './slots.mjs';
 import {odometer} from './instruments.mjs';
+import {threatToLoad} from './protection.mjs';
 
 const error=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
 function updateMap(view,memory){
@@ -133,6 +134,15 @@ export function driver(){
     const heading=ego.yaw+turn;
     let drive=task.speed,reason=task.reason,conflict=null;
     const ahead=t=>({x:ego.x+Math.sin(heading)*rev*drive*t,z:ego.z+Math.cos(heading)*rev*drive*t});
+    // Grip is independent of braking. A truck already yielding to a person
+    // can still secure the load, including when the ball is stationary.
+    const load=packet.forks.load&&!packet.forks.recovering?{
+      x:ego.x+reach*Math.sin(ego.yaw),z:ego.z+reach*Math.cos(ego.yaw),
+      y:packet.forks.height,height:packet.forks.parcel?.height}:null;
+    const threat=threatToLoad(b,path,Object.values(tracks),load,t=>{
+      const p=ahead(t);
+      return {x:p.x+reach*Math.sin(heading),z:p.z+reach*Math.cos(heading)};
+    });
     const overlap=(p,t,margin)=>distance(ahead(t),p)<margin;
     // A crossing ahead matters, a person walking away behind the truck does not.
     const along=p=>rev*((p.x-ego.x)*Math.sin(heading)+(p.z-ego.z)*Math.cos(heading));
@@ -171,6 +181,6 @@ export function driver(){
     if(!drive&&reason!==lastReason&&reason!=='Turning')stops++;
     lastReason=reason;
     return {task,drive:drive*rev,turn,reason,path,base,history,route,view,checks,
-      map,stops,scores,human,tracks,conflict,settled,speed,leg,loss,blind};
+      map,stops,scores,human,tracks,conflict,threat,settled,speed,leg,loss,blind};
   };
 }
