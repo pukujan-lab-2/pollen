@@ -28,6 +28,9 @@ export function journalUI({safe,clock,usageLine,stats,modelLabel,how,state,previ
     return `${r.recovered&&r.id===preview()?.id?'<canvas id="recap" data-run="'+safe(r.id)+'" width="850" height="340" aria-label="Greenhouse after recovery"></canvas>':''}
       ${stats(r)}<p><strong>${safe(r.remedy)}</strong> worked. ${r.recovered?'Recovery verified.':''}</p>
       ${r.deliveries&&r.collisions!=null?'<p>Forklift impacts · '+r.collisions+' · '+(30*r.collisions)+' seconds lost to cooling.</p>':''}
+      ${r.crossings?.length?'<h3>Inspector crossing</h3>'+r.crossings.map(c=>
+        '<p>'+safe(c.part)+' · Route '+c.route+' · '+c.checks+' checks<br>'+
+        (c.stops?'The truck stopped '+c.stops+(c.stops===1?' time':' times')+' and waited '+c.wait+' s in total.':'The truck crossed without stopping.')+'</p>').join(''):''}
       <p>Lowest health ${r.low}%. ${r.blocks!=null?r.blocks+' blocks walked · '+r.deliveries+' deliveries · ':''}${r.returns} parts returned.</p>
       ${tried.length?'<details><summary>Failed tools · '+tried.length+'</summary><p>'+safe(tried.join(', '))+'</p></details>':''}
       ${r.supply?'<h3>Supply decision</h3><p>'+safe(r.supply)+'</p>':''}

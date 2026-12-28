@@ -933,3 +933,9 @@ test('a loaded truck waits for space, replans and returns with the same carton',
   }
   assert(crossed);assert.equal(d.frame.pose.phase,'ready');
 });
+
+test('run summaries show crossing counts without exposing the patrol state',()=>{
+  const reports=[{id:'test',dispatches:[{}, {number:2,part:'Copper',patrol:{seed:20,checks:75,stops:3,yieldSeconds:3.8}}]}];
+  const page=journal({...initial(),reports},new URLSearchParams('tab=summary&id=test'));
+  assert.deepEqual(page.report.crossings,[{route:2,part:'Copper',checks:75,stops:3,wait:3.8}]);
+});

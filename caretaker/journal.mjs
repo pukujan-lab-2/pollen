@@ -45,7 +45,10 @@ export function journal(s,params){
   if(tab==='programs')return pageOf(actions(r),params);
   if(tab!=='summary')return null;
   const {duration,returns,recovered,remedy,wrong,usage,blocks}=r;
-  return {page:1,pages:1,report:{...card(r),duration,returns,recovered,remedy,wrong,usage,blocks,
+  const crossings=(r.dispatches??[]).filter(d=>d.patrol?.checks).map(({number,part,patrol:p})=>({
+    route:number,part,stops:p.stops,wait:p.yieldSeconds,checks:p.checks
+  }));
+  return {page:1,pages:1,report:{...card(r),crossings,duration,returns,recovered,remedy,wrong,usage,blocks,
     calls:usage?undefined:r.calls?.map(({tokens,model})=>({tokens,model})).slice(-60),
     collisions:r.collisions,deliveries:r.deposits?.length,supply:r.supplyPlan?.say,lines:r.log?.length??0,programs:actions(r).length}};
 }
