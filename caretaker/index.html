@@ -3,8 +3,8 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- page metadata -->
 <link rel="icon" type="image/svg+xml" href="/pollen.svg">
-<link rel="stylesheet" href="/style.css?v=patrol1">
-<script defer src="/app.js?v=patrol1"></script></head>
+<link rel="stylesheet" href="/style.css?v=crossing2">
+<script defer src="/app.js?v=crossing2"></script></head>
 <body data-mode="map">
 <main id="lab">
   <section id="aboutPollen" aria-label="About this simulation">
@@ -35,6 +35,7 @@
     <button class="brand" data-camera="0" aria-label="Pollen home"><svg viewBox="0 0 50 50" id="mark" aria-hidden="true"></svg><span>pollen</span></button>
     <a class="glass" id="tryJepa" href="/forklift"><i data-icon="video"></i>Try JEPA</a>
     <div id="labAudience" data-nosnippet class="glass" title="Pip’s in-game audience" hidden><i data-icon="eye"></i><span id="audienceCount"></span></div>
+    <button class="glass" id="aboutToggle" aria-controls="aboutPollen" aria-expanded="false">About</button>
     <div id="viewBar" class="glass">
       <button id="map" data-camera="0" aria-pressed="true"><i data-icon="map"></i><span id="mapText">Lab map</span></button>
       <button id="follow" data-camera="-1" aria-pressed="false"><i data-icon="bot"></i>Follow Pip</button>
@@ -69,6 +70,13 @@
         <button data-direction="2" aria-pressed="false">Rear</button>
         <button id="trackObjects" aria-label="Simulation labels" title="Show simulated object positions and distance from the truck" aria-pressed="true"><i data-icon="optics"></i><span>Labels</span></button>
       </div>
+      <div id="walkStatus"></div>
+      <div id="pathKey"><span>Inspector in 1 s</span><span id="priorKey" hidden>Previous path</span></div>
+      <div id="floorTools" role="group" aria-label="Edit boxes in your own copy" hidden>
+        <button id="addCrate" aria-label="Add box" title="Add box"><i data-icon="plus"></i>Box</button>
+        <button id="removeCrate" aria-label="Remove selected box" title="Remove selected box"><i data-icon="minus"></i>Box</button>
+        <button id="blockRoute">Block aisle</button>
+      </div>
       <canvas id="miniMap" width="312" height="278" aria-label="Warehouse minimap with truck, boxes, route and camera direction"></canvas>
     </div>
     <div id="simStatus">
@@ -80,10 +88,7 @@
       <button id="forkCam" title="Switch between the cab and overhead view" aria-pressed="false" hidden><i data-icon="video"></i><span>Fork view</span></button>
       <button id="reportToggle" title="Trial report" aria-controls="trialSummary" aria-expanded="false"><i data-icon="report"></i><span>Trial report</span></button>
       <button id="changeLayout" title="Try a different layout in your own copy"><i data-icon="reset"></i><span>Next layout</span></button>
-      <button id="editFloor" title="Move boxes on your own copy"><i data-icon="move"></i><span>Move a box</span></button>
-      <button id="blockRoute" hidden>Block route</button>
-      <button id="cancelEdit" hidden>Cancel</button>
-      <button id="applyMove" hidden><i data-icon="play"></i>Test 10 routes</button>
+      <button id="editFloor" aria-controls="floorTools" title="Move boxes on your own copy"><i data-icon="move"></i><span>Move a box</span></button>
     </div>
     <aside id="trialSummary" class="glass" aria-label="Trial report" hidden>
       <div class="row"><h2>Trial report</h2><button id="dismissReport" aria-label="Close trial report" class="icon"><i data-icon="x"></i></button></div>

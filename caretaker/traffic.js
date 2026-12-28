@@ -36,7 +36,7 @@ function trolley(p){
 // same measurements used by the simulator. The animation never decides a hit.
 export function traffic(scene,objects){
   const cart=trolley(scene);
-  const crates=Array.from({length:3},()=>{
+  const crates=Array.from({length:7},()=>{
     const body=stripedBox(scene),warning=group(scene);
     ring(warning,0,0,0,.78,.04,'!#ff8550');
     for(let i=0;i<8;i++)box(warning,.93*Math.cos(i*pi/4),0,.93*Math.sin(i*pi/4),.13,.03,.064,'!#ffb664').rotation.y=-i*pi/4;

@@ -1,10 +1,12 @@
 import {V,T,group,box,batch} from '../src/kit.js';
+import {barrier} from './reroute.mjs';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-// Cartons stay in the striped crossing, within the sensor's calibrated range.
-// One editor has its own layout copy and cannot write to the shared service.
-export function floorEditor(grid,scene){
+const $=id=>document.getElementById(id);
+// Handles are projected into the actual overhead camera and own their
+// pointer, so translating a carton doesn't also move the room.
+export function floorEditor(grid,scene,change){
   const previous=group(scene);
-  for(let i=0;i<15;i++)box(previous,0,.148,-14.9-i*.435,.16,.024,.22,'!#ff7967');
+  for(let i=0;i<20;i++)box(previous,0,.148,-14.9-i*.435,.14,.024,.22,'!#ff7967');
   batch(previous);previous.visible=false;
   const ray=new T.Raycaster(),floor=new T.Plane(V(0,1,0),-.55);
   let active,view,rect,drag,pick=0;
@@ -13,13 +15,20 @@ export function floorEditor(grid,scene){
     ray.setFromCamera({x,y},view);
     return ray.ray.intersectPlane(floor,V());
   }
-  function update(i,x,z){
-    const {debris}=active;
-    x=clamp(x,-5.95,5.95);z=clamp(z,-18.52,-17.68);
-    if(debris.some((o,j)=>j!==i&&Math.hypot(x-o.x,z-o.z)<1.31))return;
-    Object.assign(debris[i],{x,z});
+  const free=(x,z,except)=>active.debris.every((o,j)=>except===j||Math.hypot(x-o.x,z-o.z)>=1.29);
+  function commit(debris,selected){
+    const next={...active,debris};
+    if(!change(next))return;
+    pick=selected;active=next;
+    $('removeCrate').disabled=debris.length<=1;
+    $('addCrate').disabled=debris.length>=7;
   }
-  const handles=Array.from({length:3},(_,i)=>{
+  function update(i,x,z){
+    x=clamp(x,-6.42,6.42);z=clamp(z,-18.5,-17.68);
+    if(!free(x,z,i))return;
+    commit(active.debris.map((o,j)=>j===i?{...o,x,z}:o),i);
+  }
+  const handles=Array.from({length:7},(_,i)=>{
     const el=document.createElement('button');
     el.className='crateHandle';el.hidden=true;
     el.setAttribute('aria-label','Move box '+(i+1)+' across the aisle');
@@ -43,30 +52,44 @@ export function floorEditor(grid,scene){
     };
     grid.append(el);return el;
   });
+  $('blockRoute').onclick=()=>commit(barrier(),3);
+  $('removeCrate').onclick=()=>{
+    if(active.debris.length>1)commit(active.debris.filter((o,i)=>i!==pick),Math.max(0,pick-1));
+  };
+  $('addCrate').onclick=()=>{
+    const list=active.debris;
+    if(list.length>=7)return;
+    const x=Array.from({length:129},(_,i)=>(i-64)/10)
+      .sort((a,b)=>Math.abs(a)-Math.abs(b)).find(x=>free(x,-18.1));
+    // If there isn't a contiguous gap, spread the boxes across the strip.
+    commit(x==null?barrier().slice(0,list.length+1):[...list,{x,z:-18.1,yaw:0}],list.length);
+  };
+  function hide(){
+    for(const el of handles)el.hidden=true;
+    view=drag=null;
+  }
   return {
-    start(layout,lane){
-      active={...layout,debris:layout.debris.map(o=>({...o}))};
-      pick=0;previous.visible=true;previous.position.x=lane;
-      return active;
+    start(layout){
+      if(layout!==active){
+        active=layout;pick=0;
+        $('removeCrate').disabled=active.debris.length<=1;
+        $('addCrate').disabled=active.debris.length>=7;
+      }
     },
+    previous(lane){previous.visible=lane!=null;previous.position.x=lane??0},
+    hide,
+    get pick(){return pick},
     draw(cam,bounds){
       view=cam;rect=bounds;
-      active.debris.forEach((o,i)=>{
-        const p=V(o.x,.55,o.z).project(cam),el=handles[i];
-        el.hidden=false;
+      handles.forEach((el,i)=>{
+        const o=active.debris[i];
+        if(!o){el.hidden=true;return}
+        const p=V(o.x,.55,o.z).project(cam);
+        el.hidden=Math.abs(p.x)>.99||Math.abs(p.y)>.99;
         el.style.left=(p.x+1)*50+'%';el.style.top=(1-p.y)*50+'%';
+        el.style.width=clamp(bounds.width*1.52/(cam.right-cam.left),29,70)+'px';
         el.setAttribute('aria-pressed',i===pick);
       });
-    },
-    block(lane){
-      const gaps=active.debris.map(o=>Math.abs(o.x-lane));
-      pick=gaps.indexOf(Math.min(...gaps));
-      update(pick,lane,-18.1);
-    },
-    finish(lane=null){
-      for(const el of handles)el.hidden=true;
-      active=view=drag=null;
-      previous.visible=lane!=null;previous.position.x=lane??0;
     }
   };
 }

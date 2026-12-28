@@ -131,6 +131,7 @@ export function cue(a,s){
 
 export function motorFor(pose,truck){
   if(pose.path)return 'wheels';
+  if(truck?.walk?.rate===0)return;
   if(truck?.phase==='belt')return 'belt';
   if(truck&&(truck.phase==='drive'||truck.phase==='carry'||truck.phase==='park'))return 'truck';
   if(pose.state.stage==='printing')return 'print';

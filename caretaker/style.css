@@ -447,8 +447,8 @@ body:has(#introTour:not([hidden])) #clock{opacity:.48}
 #forkBar{align-self:start;justify-self:center;pointer-events:auto;padding:7px;display:flex;align-items:center;gap:5px;border-radius:20px}
 #forkBar button{min-height:46px;border-radius:14px;padding:0 16px;font-size:14px;gap:9px}
 #forkBar button:hover,#forkBar button[aria-pressed=true],#forkBar button[aria-expanded=true]{background:#255169;color:var(--aqu)}
-#forkBar :is(#editFloor,#applyMove){background:var(--aqu);color:#09233c}
-#forkBar :is(#editFloor,#applyMove):hover{background:#94ffe2}
+#forkBar #editFloor{background:var(--aqu);color:#09233c}
+#forkBar #editFloor:hover{background:#94ffe2}
 #blockRoute{color:#ffbc83}
 #trialSummary{grid-row:2;grid-column:2;display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto;overscroll-behavior:contain;padding:16px 20px;pointer-events:auto;scrollbar-width:thin;background-color:#10223b}
 #trialSummary .row{position:sticky;top:-16px;z-index:2;background:#15283e;padding:5px 0}
@@ -470,7 +470,6 @@ body:has(#introTour:not([hidden])) #clock{opacity:.48}
 .crateHandle{position:absolute;border-radius:50%;width:clamp(38px,6vw,54px);aspect-ratio:1;background:#ff9b2312;transform:translate(-50%,-50%);border:2px dashed #ffba64;box-shadow:0 0 16px #ff9b2355;touch-action:none;cursor:grab}
 .crateHandle[aria-pressed=true]{border-style:solid;border-color:#fff9af}
 .crateHandle:active{cursor:grabbing;transform:translate(-50%,-50%)}
-.editing .simPane i{display:none}
 @media(max-width:940px){
  #replay{grid-template-rows:133px minmax(0,1fr) 42px 75px}
  #mission{max-width:100%;align-self:end;padding-bottom:10px}
@@ -564,7 +563,7 @@ body:has(#introTour:not([hidden])) #clock{opacity:.48}
 #aboutPollen{position:fixed;inset:0;z-index:20;background:#071526;padding:10vh 7vw;overflow:auto}
 #aboutPollen>*{max-width:550px;margin:12px auto;display:block}
 #aboutPollen .requirement{color:var(--sub)}
-#lab.loaded #aboutPollen:not(:focus-within){inset:auto;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;padding:0;white-space:nowrap}
+#lab.loaded #aboutPollen:not(.open){inset:auto;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;padding:0;white-space:nowrap}
 #lab.loaded #aboutPollen .requirement{display:none}
 
 /* The camera controls occupy the same grid cell as the selected run. */
@@ -579,7 +578,7 @@ body:has(#introTour:not([hidden])) #clock{opacity:.48}
 #cameraStrip button[aria-pressed=true]{background:#21515a;color:var(--aqu)}
 #cameraStrip svg{width:16px}
 #miniMap{position:absolute;right:16px;bottom:52px;width:clamp(112px,11vw,153px);height:auto;border-radius:14px;background:#06182ee8;border:1px solid #a3deff59;box-shadow:0 3px 18px #05152955}
-#truckHUD{container-type:inline-size}
+#truckHUD{container-type:size}
 @container (max-width:640px){
  #cameraStrip{top:43px;padding:3px;max-width:98%;border-radius:12px}
  #cameraStrip button{font-size:12px;min-height:33px;padding:0 9px}
@@ -606,3 +605,70 @@ body:has(#introTour:not([hidden])) #clock{opacity:.48}
 #labAudience svg{color:#ff7386;width:18px;height:18px}
 @media(max-width:940px){#labAudience{left:122px;top:57px}}
 @media(max-width:760px){#labAudience{left:106px;top:48px;height:35px;font-size:13px;gap:6px;padding:0 10px}}
+
+#aboutToggle{position:absolute;top:58px;left:91px;border-radius:12px;padding:0 12px;height:33px;font-size:13px;pointer-events:auto;color:#cde2fb}
+.forkReplay #aboutToggle{left:167px;top:5px;height:40px}
+#aboutToggle[aria-expanded=true],#aboutToggle:hover{color:var(--aqu);background:#164651}
+#lab.loaded #aboutPollen.open{top:128px;left:var(--pad);right:auto;bottom:auto;width:min(360px,92vw);height:auto;max-height:calc(100dvh - 144px);overflow:auto;padding:10px 22px 16px;clip-path:none;white-space:normal;border-radius:20px;background:#12253bef;backdrop-filter:blur(18px);border:1px solid #a6d7ed41;box-shadow:0 5px 24px #0412225c}
+#aboutPollen.open h1{font:700 24px/1.2 var(--face);letter-spacing:-.035em}
+#aboutPollen.open a{font-size:14px;color:var(--aqu)}
+#aboutPollen.open p{font-size:14px;color:#cee4f4}
+#walkStatus,#floorTools{position:absolute;bottom:52px;left:16px;display:flex;align-items:center;gap:5px;padding:8px 11px;color:#e9f3ff;border-radius:13px;background:#0a1c32eb;border:1px solid #a4d3fb41;font-size:12px;font-weight:650}
+#walkStatus:before{content:'';width:8px;height:8px;border-radius:50%;background:#ff9ac5}
+#walkStatus.yielding{color:#ffcb84}
+#floorTools{left:50%;transform:translateX(-50%);padding:4px;pointer-events:auto;gap:2px;white-space:nowrap}
+#floorTools button{height:34px;border-radius:9px;gap:4px;padding:0 10px;font-size:13px}
+#floorTools button:hover{background:#284259}
+#floorTools button:disabled{opacity:.37}
+#floorTools #blockRoute{background:#f9964e23;color:#ffc283}
+#roomsGrid.single{overflow:hidden}
+#roomsGrid.single:not(.editing) .crateHandle:not(:hover):not(:focus-visible){border-color:transparent;background:none;box-shadow:none}
+#roomsGrid.single .crateHandle:hover,#roomsGrid.single .crateHandle:active{border:2px solid #fff8ae}
+#forkBar #editFloor[aria-expanded=true]{background:#174c56;color:var(--aqu)}
+.forkReplay #sound{background:#14263c;border:1px solid #aaccee38;border-radius:14px}
+@media(max-width:940px){#aboutToggle{left:214px;top:56px;height:36px}.forkReplay #aboutToggle{left:142px}}
+@media(max-width:760px){
+ #aboutToggle{left:189px;top:48px;height:35px;font-size:12px}
+ .forkReplay #aboutToggle{top:0;left:118px;height:36px}
+ #forkBar:has(#allTrials:not([hidden])) #editFloor{width:auto;padding:0 10px}
+ #forkBar:has(#allTrials:not([hidden])) #editFloor span{position:static;clip-path:none;width:auto;height:auto}
+ #forkBar:has(#allTrials:not([hidden])) #editFloor svg{display:none}
+}
+@media(max-width:475px){
+ .forkReplay .brand span{display:none}
+ .forkReplay #aboutToggle{left:46px}
+ .forkReplay #actions{gap:5px}
+ #forkBar:has(#allTrials:not([hidden])) :is(#reportToggle,#forkCam,#changeLayout){width:38px}
+ #forkBar:has(#allTrials:not([hidden])) #allTrials svg{display:none}
+}
+@container(max-width:880px){
+ #floorTools{bottom:95px;left:12px;transform:none}
+ #walkStatus{bottom:53px;left:12px;font-size:11px}
+}
+@container(max-width:570px){
+ #floorTools{bottom:87px;left:8px}
+ #floorTools button{font-size:11px;padding:0 7px}
+ #floorTools svg{width:13px}
+ #walkStatus{bottom:51px;left:8px;padding:6px 8px}
+}
+@media(max-height:510px){.forkReplay #aboutToggle{display:none}#walkStatus{bottom:31px}#floorTools{bottom:68px}}
+
+#pathKey{position:absolute;bottom:53px;right:calc(clamp(112px,11vw,153px) + 24px);padding:7px 9px;display:grid;gap:5px;border-radius:11px;background:#091c31ee;color:#deedfd;font:500 11px/1.4 var(--mono)}
+#pathKey span{display:flex;align-items:center;gap:6px}
+#pathKey span:before{content:'';width:10px;height:10px;border-radius:50%;border:2px solid #ff9fcf}
+#pathKey #priorKey:before{border:0;border-top:2px dashed #ff7967;border-radius:0;height:0}
+@container(max-width:845px){#pathKey{display:none}}
+@container(max-width:1070px){#truckHUD:has(#floorTools:not([hidden])) #pathKey{display:none}}
+@container(max-height:395px){
+ #cameraStrip{top:6px}
+ #cameraStrip button{min-height:27px}
+ #miniMap{bottom:8px;width:68px}
+ #walkStatus{display:none}
+}
+@media(max-width:760px) and (orientation:portrait){
+ #replay.reading .cameraTitle{visibility:hidden}
+ #replay.reading .single .routeRead{font-size:10px;gap:1px}
+}
+@media(max-height:480px) and (orientation:landscape){
+ .single .cameraTitle{visibility:hidden}
+}

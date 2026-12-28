@@ -29,11 +29,17 @@ export function report(page,number,select){
   const badge=selection?'Pip loaded '+selection:book.best?'Fastest safe route '+book.best:'No route passed';
   $('reading').innerHTML=
     '<p>'+book.passed+' of 10 passed · '+badge+'</p>'+
-    '<h3>Trial result · '+verdict[row.reason]+'</h3>'+
+    '<h3>Route check · '+verdict[row.reason]+'</h3>'+
     '<div class="comparison"><span>JEPA <b>'+gapText(q.predictedGap)+'</b></span><span>Checked <b>'+gapText(q.gap)+'</b></span></div>'+
     '<p>'+reasons[row.reason]+'</p><small class="scrollHint">More measurements ↓</small>'+
     '<div class="trialData">'+metric('Replay','<span id="motionStep"></span>')+
       metric('Truck X / Z / lift (m)','<span id="trackingXYZ"></span>')+'</div>'+
+    '<h3>Inspector crossing</h3><p>Pip picks a route. JEPA estimates where the inspector will be in one second. The controller checks ten times a second whether to slow down or stop.</p><div class="trialData">'+
+    metric('Controller','<span id="walkAction"></span>')+
+    metric('Position now · X','<span id="walkNow"></span>')+
+    metric('JEPA in 1 s · X','<span id="walkNext"></span>')+
+    metric('Last 1 s error','<span id="walkErr"></span>')+
+    metric('Stops · wait','<span id="walkWait"></span>')+'</div>'+
     '<h3>Gap to the nearest box</h3><div class="trialData">'+
     metric('Prediction error',cm(Math.abs(q.predictedGap-q.gap)))+
     metric('Minimum clearance','16 cm')+'</div>'+
@@ -41,15 +47,21 @@ export function report(page,number,select){
     metric('Predicted',xyz(q.predicted))+metric('Measured',q.actual?xyz(q.actual):'Pickup skipped')+
     (q.actual?metric('Position error',q.error.toFixed(1)+' cm'):'')+
     metric('Shelf '+bay,q.height+' cm · '+q.angle+'°')+
-    (row.safe?metric('Full trip',row.seconds.toFixed(2)+' s'):'')+'</div>'+
+    (row.safe?metric('Trip without stops',row.seconds.toFixed(2)+' s'):'')+'</div>'+
     '<details><summary>Inputs and controls</summary><div class="trialData">'+
     metric('Approach speed',q.motor.speed.toFixed(2)+' m/s')+metric('Brake at X',q.motor.brakeAt.toFixed(2)+' m')+
     metric('Braking',q.motor.brake.toFixed(2)+' m/s²')+
     metric('Shift / drive / lift',q.action.map(v=>+v.toFixed(3)).join(' / '))+
     metric('Floor grip (simulator)',layout.grip.toFixed(2))+'</div>'+
-    '<p>The controller proposes ten paths. A JEPA model uses range readings to compare braking points. A second model uses two views of shelf markers to compare 125 fork settings. The camera and labels are for you. Distances are measured from the center of the truck. Load height is above the floor. The simulator checks each path using its own floor grip. These replays run faster than the full trip.</p></details>';
+    '<p>The controller proposes ten paths. A JEPA model uses range readings to compare braking points. A second model uses two views of shelf markers to compare 125 fork settings. The camera and labels are for you. Distances are measured from the center of the truck. Load height is above the floor. The simulator checks each path using its own floor grip. The inspector model uses the last three helmet positions from a simulated overhead sensor. It estimates the next 0.25 to 1.5 seconds. The controller considers slower motion and a separate stopping rule accounts for sudden turns. The route ranking excludes these live waits.</p></details>';
 }
 export function track(pose){
-  $('motionStep').textContent=pose.phase==='blocked'?'Stopped':labels[pose.phase];
+  const w=pose.walk;
+  $('walkAction').textContent=({blocked:'No clear lane',guard:'Safety stop',slow:'Predicted crossing · slow',yield:'Predicted crossing · stop'})[w.reason]??'Following route';
+  $('walkNow').textContent=w.worker.x.toFixed(2)+' m';
+  $('walkNext').textContent=w.lead.x.toFixed(2)+' m';
+  $('walkErr').textContent=w.error==null?'Measuring':cm(w.error);
+  $('walkWait').textContent=w.stops+' · '+w.wait.toFixed(1)+' s';
+  $('motionStep').textContent=w.reason==='blocked'?'Aisle blocked':!w.rate?'Yielding':pose.phase==='blocked'?'Stopped':labels[pose.phase];
   $('trackingXYZ').textContent=[pose.x,pose.z,pose.h].map(n=>n.toFixed(2)).join(' / ');
 }

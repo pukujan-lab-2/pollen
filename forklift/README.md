@@ -10,6 +10,14 @@ Open /forklift. Four rooms replay the same warehouse at a time. Select any truck
 
 Choose Move a box and block a working route. The browser loads the trained models on demand and runs a fresh batch on a local copy. No LLM request, changes to shared supplies or writes to the journal occur. The shared replays use results the server computed for the current layout. Each trial uses a fixed sequence of moves.
 
+## The walking inspector
+
+The route is a geometric plan. During a delivery, a separate controller checks the crossing at 10 Hz. A small JEPA trained on 48,000 synthetic samples estimates six future positions from 0.25 to 1.5 seconds ahead. Its inputs come from three simulated overhead helmet readings spaced 0.2 seconds apart, rounded to 2.5 cm. The patrol generator has the random destinations, turns and 1 to 3 second pauses. The predictor sees only marker observations and the requested time horizon. The visible camera views and object labels are for visitors.
+
+The controller can slow down or wait before the crossing. An independent rule checks the distance the inspector could cover before the truck finishes crossing. The route ranking excludes these live delays. The pink ring shows the one-second prediction. At each step the report compares the last one-second forecast with the current measured position.
+
+Drag the orange cartons in a focused overhead view. Move a box also opens controls to add or remove cartons and block the aisle. A new layout triggers a fresh search. A carton cannot appear under a truck that is already crossing. The controller defers such edits until the vehicle clears and uses the open strips on either side of the aisle to change lanes. If no candidate passes, the truck waits. These are bounded simulations on fixed lanes, with fixed model weights throughout each run.
+
 ## Predicting aisle clearance
 
 The first small JEPA was trained on 32,000 simulated moves. At rest, two identical scans measure each fallen box’s position and angle. The controller compares up to nine braking points per lane. Given the scans, speed, braking force and braking point, the model predicts how the box will sit relative to the truck after braking. The planner uses those predictions to estimate the tightest gap. The simulator computes where the truck stops using its own floor grip. The controller requires at least 16 cm of predicted and measured clearance, enough space to turn, accurate fork alignment, delivery and parking. This rule applies only to the virtual lab.
@@ -31,6 +39,10 @@ uv run --python 3.12 --with torch==2.8.0 --with numpy==2.2.6 python forklift/tra
 node forklift/evaluate.mjs
 uv run --python 3.12 --with torch==2.8.0 --with numpy==2.2.6 python forklift/train.py --aisle
 node forklift/evaluate-aisle.mjs
+uv run --python 3.12 --with torch==2.8.0 --with numpy==2.2.6 python forklift/train.py --worker
+node forklift/evaluate-worker.mjs
 ```
 
 Fork alignment training uses 24,000 generated transitions. With the checked-in weights, the top forecast aligned on 821 of 1,000 separate simulated approaches, compared with 836 for a calibrated controller that uses the same camera and the true equations at nominal load. Swapping camera pairs reduced alignment to 97. These are paired simulator measurements with the controller choosing its best candidate. They imply no advantage over calibrated physics or performance on a real vehicle.
+
+On 4,200 held-out one-second predictions, mean position error was 20.7 cm for the crossing model, 20.9 cm for constant velocity, and 87.5 cm for a stationary estimate. On 180 separate simulated deliveries the controller stopped for an inspector on 113 runs. All 180 finished with no detected contact at the sampled times. These results apply to the simulated patrol and controller only.

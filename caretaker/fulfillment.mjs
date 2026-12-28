@@ -4,7 +4,7 @@ import {parts} from './grid.mjs';
 import {advance,duration} from './dynamics.mjs';
 export const bays=parts.map((part,i)=>({part,bay:'ABCD'[i],x:[-6,-3,3,6][i]}));
 export const pickup=[2,-10],aisle=-14.7,shelfZ=-17.55,beltZ=-12.35,hatchZ=-10.82,reach=1.2;
-export const deepZ=-24.65,turnZ=-21.35;
+export const deepZ=-26.95,turnZ=-23.65;
 export const labels={
   forecast:'Testing the approach',align:'Lining up the forks',contact:'Checking alignment',insert:'Sliding under the box',
   impact:'Forklift cooling down',short:'Backing up to retry',retry:'Scanning again',
@@ -33,6 +33,10 @@ function route(lift){
   const {x,h}=dockingPoint(bay,trial);
   const face=Math.sign(x)*Math.PI/2,back=face*2,towardBelt=Math.sign(2-x)*Math.PI/2;
   let pose={x:0,z:aisle,yaw:0,h:.31,t:0,travel:0};
+  // A private replan starts at the rendered transform. Use the empty
+  // staging strip for lane changes and leave a carried carton on the forks.
+  const r=lift.resume,loaded=r?.phase==='carry';
+  if(r)for(const key of ['x','z','yaw','h','travel'])pose[key]=r[key];
   const frames=[];
   function add(phase,duration,patch={},reverse=false){
     const next={...pose,...patch};
@@ -40,18 +44,27 @@ function route(lift){
     next.travel+=Math.hypot(next.x-pose.x,next.z-pose.z)*(reverse?-1:1);
     frames.push({from:pose,to:next,phase});pose=next;
   }
-  if(trial)add('forecast',2.6);
+  if(r)add(loaded?'carry':'drive',.32);
+  else if(trial)add('forecast',2.6);
   const lane=trial?.lane,detour=lane!=null;
   const mouths=detour?waypoints(trial):null;
   const head=detour?dockingPoint(bay,trial,[0,(reach-2.16)*100,0]):{x,z:shelfZ+reach,h};
   // Turn on the apron, cross the debris field in a straight line and rotate
   // into the rack only after the rear wheels have passed the last carton.
-  if(detour){
-    const alignX=mouths[3][0],a=Math.sign(lane)*Math.PI/2;
+  if(loaded){
+    if(Math.abs(pose.z-turnZ)>.001){
+      const targetX=pose.z<turnZ?mouths[3][0]:pose.x;
+      add('carry',Math.max(.35,Math.abs(pose.z-turnZ)*.65),{x:targetX,z:turnZ},true);
+    }
+    add('carry',.54,{yaw:Math.sign(lane-pose.x)*Math.PI/2});
+    add('carry',Math.max(.26,Math.abs(pose.x-lane)/3),{x:lane});
+  }else if(detour){
+    if(r&&pose.z<aisle)add('drive',Math.max(.36,aisle-pose.z),{z:aisle},true);
+    const alignX=mouths[3][0],a=Math.sign(lane-pose.x)*Math.PI/2;
     add('drive',.48,{yaw:a});
-    add('drive',Math.max(.35,Math.abs(lane)/trial.motor.speed),{x:lane});
+    add('drive',Math.max(.35,Math.abs(lane-pose.x)/trial.motor.speed),{x:lane});
     add('drive',.46,{yaw:Math.sign(lane)*Math.PI});
-    add('drive',2.3,{z:turnZ});
+    add('drive',3.15,{z:turnZ});
     add('drive',.48,{yaw:Math.sign(alignX-lane)*Math.PI/2});
     add('drive',Math.max(.28,Math.abs(alignX-lane)/3.1),{x:alignX});
     add('drive',.56,{yaw:head.yaw});
@@ -60,24 +73,28 @@ function route(lift){
   add('drive',Math.abs(x)/3.2,{x});
   add('drive',.6,{yaw:back});
   }
-  if(trial){
+  if(!loaded&&trial){
     add('drive',1.2,dockingPoint(bay,trial,trial.sim.start));
     add('align',duration,dockingPoint(bay,trial,trial.actual??trial.sim.start));
     add('contact',.15);
-  }else add('drive',1.2,{z:shelfZ+reach});
+  }else if(!loaded)add('drive',1.2,{z:shelfZ+reach});
   const contact=pose.t-.15,failed=trial?.outcome==='impact'||trial?.outcome==='short';
   if(failed){
     add(trial.outcome,trial.outcome==='impact'?30:2);
   }else if(!trial||trial.outcome==='aligned'){
-    if(trial)add('insert',.88,head);
-    add('lift',.9,{h:trial?h+.19:.92});
+    if(!loaded){
+      if(trial)add('insert',.88,head);
+      add('lift',.9,{h:trial?h+.19:.92});
+      if(detour){
+        const alignX=mouths[3][0];
+        add('carry',.94,{x:alignX,z:turnZ},true);
+        add('carry',.54,{yaw:Math.sign(lane-alignX)*Math.PI/2});
+        add('carry',Math.max(.26,Math.abs(alignX-lane)/3),{x:lane});
+      }
+    }
     if(detour){
-      const alignX=mouths[3][0];
-      add('carry',.94,{x:alignX,z:turnZ},true);
-      add('carry',.54,{yaw:Math.sign(lane-alignX)*Math.PI/2});
-      add('carry',Math.max(.26,Math.abs(alignX-lane)/3),{x:lane});
       add('carry',.54,{yaw:0});
-      add('carry',2.6,{z:aisle});
+      add('carry',3.35,{z:aisle});
       add('carry',.5,{yaw:Math.sign(2-lane)*Math.PI/2});
       add('carry',Math.max(.26,Math.abs(2-lane)/3),{x:2});
     }else{
@@ -115,7 +132,7 @@ export function liftPose(lift,now){
   const belt=phase==='ready'||phase==='park'?1:phase==='belt'?k:0;
   const shelf=dockingPoint(lift.bay,q);
   // A failed trial stops at the obstacle instead of driving through it.
-  if(q?.blockedZ!=null&&phase==='drive'&&z<=q.blockedZ){
+  if(!lift.resume&&q?.blockedZ!=null&&phase==='drive'&&z<=q.blockedZ){
     return {x:q.lane,z:q.blockedZ,yaw:Math.PI,h:.31,travel:0,phase:'blocked',belt:0,
       cargo:[q.rackX,shelf.h,deepZ],remaining:0,progress:1};
   }
@@ -124,7 +141,7 @@ export function liftPose(lift,now){
   return {x,z,yaw,h,travel:lerp('travel'),cargo,phase,belt,remaining:to.t-elapsed,progress:t};
 }
 
-export const trialSeconds=10;
+export const trialSeconds=22;
 // Keep the best route visible while cycling the nine alternatives.
 export function visibleRoutes(best,group,prior){
   const routes=Array.from({length:10},(_,i)=>i+1).filter(n=>n!==best);
@@ -140,7 +157,7 @@ export function playback(row,seconds){
   let lift=playbackLifts.get(row);
   if(!lift){lift={trial:row.trial,bay:row.bay,started:0,part:bays.find(b=>b.bay===row.bay).part};playbackLifts.set(row,lift)}
   const p=Math.min(1,Math.max(0,seconds/trialSeconds));
-  const end=row.trial.blockedZ!=null?3.54+Math.max(.35,Math.abs(row.trial.lane)/row.trial.motor.speed)+2.3:row.reason==='impact'||row.reason==='short'?row.contact+.9:row.seconds;
+  const end=row.trial.blockedZ!=null?3.54+Math.max(.35,Math.abs(row.trial.lane)/row.trial.motor.speed)+3.15:row.reason==='impact'||row.reason==='short'?row.contact+.9:row.seconds;
   const time=2.6+Math.min(1,p*(row.trial.blockedZ!=null?1.55:1.15))*(end-2.6);
   return {lift,time,pose:liftPose(lift,time),path:waypoints(row.trial)};
 }

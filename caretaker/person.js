@@ -1,0 +1,58 @@
+import {group,box,cyl,ball,ring,aura,batch} from '../src/kit.js';
+import {crossing} from './inspector.mjs';
+
+export function patrol(scene,objects){
+  const worker=group(scene),body=group(worker),suit='#254368',vest='#ff9939',stripe='!#fff8be',hat='#ffe139',boot='#0c243a';
+  if(objects)objects.push({node:worker,kind:'worker',name:'Inspector',y:1.08,size:[.78,1.94,.67]});
+  const stripes=group(scene);
+  for(let i=-15;i<=15;i++)box(stripes,i*.54,.126,crossing,.25,.02,.92,'#8daac1');
+  batch(stripes);
+  aura(worker,0,.151,0,1.4,1.2,'#050918',.75);
+  ring(worker,0,.153,0,.5,.036,'!#ff7ab8');
+  box(body,0,1.22,0,.53,.62,.37,vest,.075);
+  for(const s of [-1,1])box(body,.155*s,1.3,0,.065,.45,.38,stripe);
+  box(body,0,1.08,0,.55,.07,.39,stripe,.02);
+  box(body,0,1,0,.52,.085,.36,suit,.02);
+  ball(body,0,1.68,0,.24,.255,.229,'#a95d3e');
+  box(body,0,1.692,.177,.445,.141,.146,boot,.048);
+  box(body,0,1.703,.253,.309,.045,.014,'!#76ffff');
+  ball(body,0,1.832,0,.268,.194,.256,hat);
+  cyl(body,0,1.824,.038,.308,.055,hat,16);
+  box(body,0,1.961,-.009,.09,.14,.3,hat,.029);
+  batch(body);
+  const limbs=[-1,1].map(side=>{
+    const leg=group(worker,side*.137,.986,0),arm=group(worker,side*.325,1.426,0);
+    box(leg,0,-.35,0,.205,.725,.22,suit,.043);
+    box(leg,0,-.56,0,.209,.06,.224,stripe);
+    box(leg,0,-.744,.052,.229,.153,.358,boot,.041);
+    box(arm,0,-.203,0,.167,.532,.219,suit,.06);
+    box(arm,0,-.148,0,.179,.095,.224,stripe);
+    ball(arm,0,-.459,.055,.108,.115,.116,hat);
+    if(side>0){
+      box(arm,.034,-.46,.215,.31,.08,.404,boot,.025);
+      box(arm,.034,-.41,.215,.238,.02,.305,'!#66cfff');
+    }
+    batch(leg);batch(arm);
+    return {arm,leg,side};
+  });
+  const prediction=group(scene);
+  const marker=ring(prediction,0,.163,0,.36,.042,'!#ff9fcf');
+  const dots=Array.from({length:3},()=>cyl(prediction,0,.154,0,.073,.038,'!#ff9fcf',8));
+  return walk=>{
+    worker.visible=stripes.visible=!!walk;
+    prediction.visible=!!walk?.lead;
+    if(!walk)return;
+    const {worker:w,forecast,lead}=walk;
+    worker.position.set(w.x,0,w.z);worker.rotation.y=w.yaw;
+    const angle=w.travel*4.65,amount=Math.min(1,w.speed);
+    body.position.y=.035*Math.abs(Math.sin(angle))*amount;
+    for(const {arm,leg,side} of limbs){
+      const swing=side*.46*Math.sin(angle)*amount;
+      leg.rotation.x=swing;arm.rotation.x=-swing*.7-(side>0?.58:.07);
+    }
+    if(lead){
+      marker.position.set(lead.x,.163,lead.z);
+      dots.forEach((dot,i)=>dot.position.set(forecast[i].x,.157,forecast[i].z));
+    }
+  };
+}

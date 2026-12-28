@@ -117,7 +117,7 @@ async function modelBundle(){
 async function script(){
   // Production has a prebuilt browser bundle. No compiler in the runtime image.
   if(hosted)return js??=fs.readFileSync('../public/app.js');
-  const stamp=Math.max(...['view.js','speech.mjs','motion.mjs','stream.mjs','workshop.js','app.js','art.js','grid.mjs','warehouse.js','fulfillment.mjs','dialogue.js','journal.js','effects.mjs','fork-view.js','camera.js','suggestions.js','trial-report.js','floor-editor.js','truck-hud.js','traffic.js','tour.js','dynamics.mjs','optics.mjs'].map(f=>fs.statSync(f).mtimeMs));
+  const stamp=Math.max(...['view.js','speech.mjs','motion.mjs','stream.mjs','workshop.js','app.js','art.js','grid.mjs','warehouse.js','crossing.mjs','inspector.mjs','walker-model.mjs','worker-weights.mjs','person.js','reroute.mjs','fulfillment.mjs','dialogue.js','journal.js','effects.mjs','fork-view.js','camera.js','suggestions.js','trial-report.js','floor-editor.js','truck-hud.js','traffic.js','tour.js','dynamics.mjs','optics.mjs'].map(f=>fs.statSync(f).mtimeMs));
   if(!js||stamp>buildTime){
     const {build}=await import('esbuild');
     js=(await build({absWorkingDir:process.cwd(),entryPoints:['app.js'],bundle:true,minify:true,format:'iife',write:false,target:'es2021'})).outputFiles[0].contents;
@@ -206,7 +206,7 @@ server.listen(port,host,()=>{
   let last=performance.now(),checkpoint=0,lastFrame=0;
   setInterval(()=>{
     const now=performance.now(),delta=Math.min(30,(now-last)/1000);last=now;
-    const phase=s.lift?.phase,said=s.lineId;
+    const phase=s.lift?.phase,reason=s.lift?.pilot?.reason,said=s.lineId;
     const was=s.stage,walking=s.move,hand=s.hand,gear=s.gear,job=s.job;syncLayout(s,Date.now());warehouse.scan();tick(s,delta);
     updateAudience();
     practice.poll(live.viewers,gate.reviewing);
@@ -215,7 +215,7 @@ server.listen(port,host,()=>{
     think();sync();
     // A route, pickup, tool change, lift, decision or arrival is immediate.
     // Between events each client walks the route from its last clock sample.
-    if(phase!==s.lift?.phase||said!==s.lineId||was!==s.stage||walking!==s.move||hand!==s.hand||gear!==s.gear||job!==s.job||now-lastFrame>=990){
+    if(reason!==s.lift?.pilot?.reason||phase!==s.lift?.phase||said!==s.lineId||was!==s.stage||walking!==s.move||hand!==s.hand||gear!==s.gear||job!==s.job||now-lastFrame>=990){
       broadcast();lastFrame=now;
     }
   },100);

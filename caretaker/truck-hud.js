@@ -2,7 +2,7 @@ import {T,V,pi} from '../src/kit.js';
 import {waypoints} from './fulfillment.mjs';
 
 const $=id=>document.getElementById(id);
-const colors={box:'#ffb05e',rack:'#74dbff',load:'#67ffcb',cart:'#ffe987'};
+const colors={worker:'#ff9ac5',box:'#ffb05e',rack:'#74dbff',load:'#67ffcb',cart:'#ffe987'};
 const signs=[-1,1],point=V(),clip=new T.Matrix4(),screen=new T.Matrix4();
 const limit=(x,a,b)=>Math.max(a,Math.min(x,b));
 
@@ -17,9 +17,9 @@ export function truckHUD(objects){
   });
   function minimap(p,row,direction,angle){
     ctx.resetTransform();ctx.clearRect(0,0,canvas.width,canvas.height);
-    ctx.translate(156,139);ctx.scale(16.5,16.5);ctx.translate(0,19);
+    ctx.translate(156,139);ctx.scale(14.65,14.65);ctx.translate(0,20.2);
     ctx.strokeStyle='#425b75';ctx.lineWidth=.09;
-    ctx.strokeRect(-8.4,-26.5,16.8,15);
+    ctx.strokeRect(-8.4,-28.8,16.8,17.3);
     for(const o of objects){
       const {node,kind,bay}=o;
       if(!node.visible||kind==='load')continue;
@@ -29,7 +29,14 @@ export function truckHUD(objects){
     }
     ctx.beginPath();ctx.moveTo(0,-14.7);
     for(const [x,z] of waypoints(row.trial))ctx.lineTo(x,z);
-    ctx.strokeStyle='#69ffe8';ctx.lineWidth=.16;ctx.setLineDash([.32,.23]);ctx.stroke();ctx.setLineDash([]);
+    ctx.strokeStyle=p.walk?.reason==='blocked'?'#ff7b6b':'#69ffe8';ctx.lineWidth=.16;ctx.setLineDash([.32,.23]);ctx.stroke();ctx.setLineDash([]);
+    if(p.walk){
+      const {worker:w,lead}=p.walk;
+      ctx.fillStyle=ctx.strokeStyle=colors.worker;
+      ctx.beginPath();ctx.arc(w.x,w.z,.41,0,pi*2);ctx.fill();
+      ctx.beginPath();ctx.moveTo(w.x,w.z);ctx.lineTo(lead.x,lead.z);ctx.stroke();
+      ctx.beginPath();ctx.arc(lead.x,lead.z,.34,0,pi*2);ctx.stroke();
+    }
     ctx.translate(p.x,p.z);
     if(direction!=null){
       const a=pi/2-p.yaw-direction*pi/2;
@@ -41,16 +48,24 @@ export function truckHUD(objects){
     ctx.fillStyle='white';ctx.beginPath();ctx.moveTo(0,1);
     ctx.lineTo(-.74,-.65);ctx.lineTo(0,-.38);ctx.lineTo(.74,-.65);ctx.closePath();ctx.fill();
   }
-  return (camera,rect,pose,row,direction,enabled)=>{
+  return (camera,rect,pose,row,direction,enabled,pick)=>{
     const {width:w,height:h}=rect;
     const half=Math.atan(Math.tan((camera.fov??0)*pi/360)*w/h);
     minimap(pose,row,direction,half);
     panel.hidden=!enabled;if(!enabled)return;
     screen.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    let nearest,range=Infinity,index=-1;
+    const compact=w<530&&objects.filter(o=>o.kind==='box'&&o.node.visible).length>3;
+    if(compact)for(const o of objects){
+      if(o.kind!=='box'||!o.node.visible)continue;
+      const d=Math.hypot(pose.x-o.node.position.x,pose.z-o.node.position.z);
+      if(d<range){range=d;nearest=o}
+    }
     const occupied=[];
     const loaded=['lift','carry'].includes(pose.phase)||pose.phase==='lower'&&pose.z<-13;
     for(let i=0;i<objects.length;i++){
       const o=objects[i],{el,label}=tags[i],{node,kind,size}=o;
+      const skipLabel=compact&&kind==='box'&&++index!==pick&&o!==nearest;
       if(!node.visible||o.bay&&o.bay!==row.bay||kind==='load'&&!loaded||
           kind==='rack'&&(loaded||['belt','ready','park','lower'].includes(pose.phase))){
         el.hidden=true;continue;
@@ -71,12 +86,13 @@ export function truckHUD(objects){
       const x=Math.round(l),y=Math.round(t);
       el.style.transform='translate3d('+x+'px,'+y+'px,0)';
       el.style.width=Math.round(r-l)+'px';el.style.height=Math.round(b-t)+'px';
+      if(skipLabel){label.hidden=true;continue}
       const distance=Math.hypot(pose.x-node.position.x,pose.z-node.position.z);
       const text=o.name+' · '+(kind==='load'?Math.round(pose.h*100)+' cm up':distance.toFixed(1)+' m');
       if(label.textContent!==text)label.textContent=text;
       const lw=w<500?92:108;
       const left=limit((l+r-lw)/2,6,w-lw-6);
-      const top=[t-21,b+3,t+3].find(v=>v>=(w<640?84:52)&&v<h-40&&
+      const top=[t-21,b+3,t+3].find(v=>v>=(h<395?39:w<640?84:52)&&v<h-40&&
         !(v>h-150&&left+lw>w-154)&&!occupied.some(a=>Math.abs(a.left-left)<lw&&Math.abs(a.top-v)<22));
       label.hidden=top==null;
       if(top!=null){

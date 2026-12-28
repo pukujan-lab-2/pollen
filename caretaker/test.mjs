@@ -682,7 +682,7 @@ test('a collision costs 30 seconds, records a failed trial and can recover after
 test('warehouse shifts every five wall-clock minutes and waits until dispatch is complete',()=>{
   assert.equal(layoutPeriod,300000);
   const s=initial();syncLayout(s,layoutPeriod-1);assert.equal(s.layout.epoch,0);
-  syncLayout(s,layoutPeriod);assert.deepEqual(s.layout,{...shiftFor(1),changed:layoutPeriod});
+  syncLayout(s,layoutPeriod);assert.deepEqual(s.layout,{...shiftFor(1),changed:layoutPeriod,since:s.now});
   s.job={type:'dispatch'};syncLayout(s,2*layoutPeriod);assert.equal(s.layout.epoch,1);
   s.job=null;s.lift={};syncLayout(s,2*layoutPeriod);assert.equal(s.layout.epoch,1);
   s.lift=null;syncLayout(s,2*layoutPeriod);assert.equal(s.layout.epoch,2);
@@ -863,4 +863,73 @@ test('submission IDs stay private, survive reloads and rotate after inactivity',
   assert.equal(rows.length,1);assert.notEqual(rows[0].client,a.client);
   for(let i=0;i<510;i++)next.record(String(i),'',now+31*86400000+i);
   assert.equal(next.snapshot().length,500);
+});
+
+import {pilot,advancePilot,deliveryPose,observations} from './crossing.mjs';
+import {predictWalk} from './walker-model.mjs';
+import {barrier,canPlace,launchTrial,privateDrive} from './reroute.mjs';
+
+function scenario(debris){
+  const layout=shiftFor(6000000);
+  if(debris)layout.debris=debris;
+  const b=batch(layout,'A');
+  return {layout,book:b,row:{...b.runs[(b.best??1)-1],bay:'A'}};
+}
+test('the crossing model uses only observed markers and the paused clock survives checkpoints',()=>{
+  const forecast=predictWalk(...observations(32,7));
+  assert.deepEqual(forecast.map(f=>f.lead),[.25,.5,.75,1,1.25,1.5]);
+  const {row}=scenario(),lift={bay:'A',trial:row.trial,started:170};
+  let found=false;
+  for(let seed=1;seed<10&&!found;seed++){
+    lift.pilot=pilot(seed);
+    for(let i=0;i<270&&!found;i++){
+      advancePilot(lift,lift.pilot,i/10);
+      if(lift.pilot.rate===0){
+        const saved=structuredClone(lift);
+        const first=deliveryPose(lift,170+i/10),next=deliveryPose(saved,170+i/10+.05);
+        assert.equal(first.z,next.z);assert.equal(first.x,next.x);
+        advancePilot(lift,lift.pilot,65);
+        advancePilot(saved,saved.pilot,65);
+        assert.deepEqual(lift.pilot,saved.pilot);
+        assert.equal(deliveryPose(saved,235).phase,'ready');
+        found=true;
+      }
+    }
+  }
+  assert(found);
+});
+test('a full barrier blocks every lane and removing a box opens a route without teleporting',()=>{
+  const b=barrier(),closed=scenario(b);
+  assert.equal(closed.book.passed,0);
+  const d=privateDrive(launchTrial(closed,closed.row,10));
+  assert.equal(d.step(8).pose.z,aisle);
+  const open=scenario(b.filter((o,i)=>i!==3));
+  assert(open.book.best);
+  d.change(open.row);
+  assert.equal(d.frame.pose.z,aisle);
+  assert.equal(d.step(60).pose.phase,'ready');
+});
+test('a loaded truck waits for space, replans and returns with the same carton',()=>{
+  const s=scenario();
+  const d=privateDrive(launchTrial(s,s.row,0));
+  for(let i=0;i<700&&d.frame.pose.phase!=='carry';i++)d.step(.05);
+  assert.equal(d.frame.pose.phase,'carry');
+  const position=f=>[f.pose.x,f.pose.z,f.pose.yaw,f.pose.h,...f.pose.cargo];
+  const before=position(d.frame);
+  const next=scenario([{x:s.row.trial.lane,z:-18.1,yaw:0}]);
+  assert.notEqual(next.row.trial.lane,s.row.trial.lane);
+  d.change(null);
+  assert.deepEqual(position(d.step(3)),before);
+  d.change(next.row);
+  assert.deepEqual(position(d.frame),before);
+  let crossed=false;
+  for(let i=0;i<800&&d.frame.pose.phase!=='ready';i++){
+    const f=d.step(.05);
+    if(Math.abs(f.pose.z+18.1)<.15){
+      assert.equal(f.pose.phase,'carry');
+      assert(Math.abs(f.pose.x-next.row.trial.lane)<.001);
+      assert(!canPlace(f,barrier()));crossed=true;
+    }
+  }
+  assert(crossed);assert.equal(d.frame.pose.phase,'ready');
 });

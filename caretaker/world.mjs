@@ -4,6 +4,7 @@ import {rooms,parts,tools,capacity,doors,travel,hallway,formula,blocks,equal,dis
 import {choices,lock,measure,record} from './dispatch.mjs';
 import {authorize,optionsFor} from './trials.mjs';
 import {layoutFor} from './dynamics.mjs';
+import {advancePilot,pilot} from './crossing.mjs';
 import {bays,liftPose,pickup} from './fulfillment.mjs';
 export {rooms,parts,tools,travel};
 const patrolSeconds=5*60, hold=5, eps=.00001;
@@ -287,7 +288,7 @@ function step(s,dt){
     s.run.dispatches.push({part,bay,at:s.now,commands,selection:'Pip',number,epoch,
       clearance:trial.gap,predictedClearance:trial.predictedGap,trials:[record(trial,s.now)]});
     s.lastRoute={epoch,bay,number,part,at:s.now};
-    s.lift={part,bay,started:s.now,phase:'forecast',trial};
+    s.lift={part,bay,started:s.now,phase:'forecast',trial,pilot:pilot(epoch,s.now-(s.layout.since??s.now))};
     say(s,'Route '+number+' loaded. Sending the yellow forklift for '+part.toLowerCase()+'.','Warehouse');return;
   }
   if(m.leg==='hatch'){
@@ -322,13 +323,19 @@ export function deposit(s){
 }
 function operate(s){
   if(!at(s,5)||s.hand||s.gear||s.lift.part!==s.run.restockPart)throw Error('Operator must stay at the console');
-  const phase=liftPose(s.lift,s.now).phase;
+  const {pilot:p,started}=s.lift,log=s.run.dispatches.at(-1);
+  if(p){
+    const stops=p.stops;
+    advancePilot(s.lift,p,s.now-started);
+    if(p.stops>stops)say(s,'Inspector crossing. I’ll wait for a clear lane.','Warehouse');
+    log.patrol={stops:p.stops,yieldSeconds:p.wait/10,slowedSeconds:p.slow/10,checks:p.checks};
+  }
+  const phase=liftPose(s.lift,p?started+p.time:s.now).phase;
   if(phase===s.lift.phase){
     if(phase==='ready')beginWalk(s,5,blocks(doors[5],pickup),'hatch');
     return;
   }
   s.lift.phase=phase;
-  const log=s.run.dispatches.at(-1);
   const part=s.lift.part.toLowerCase();
   const q=s.lift.trial;
   if(phase==='contact'&&q&&!q.outcome){
@@ -342,7 +349,7 @@ function operate(s){
   if(phase==='retry'){
     const trial=lock(s.layout,s.lift.bay,q.attempt+1);
     log.trials.push(record(trial,s.now));
-    s.lift={...s.lift,started:s.now,phase:'forecast',trial};
+    s.lift={...s.lift,pilot:null,started:s.now,phase:'forecast',trial};
     say(s,'New camera check. Smaller adjustments this time.','Warehouse');
   }
   if(phase==='lift')say(s,`Lifting one box of ${part} from bay ${s.lift.bay}.`,'Warehouse');

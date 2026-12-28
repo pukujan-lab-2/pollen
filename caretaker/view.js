@@ -192,7 +192,7 @@ export function view(motion,sound){
       target.set(p.x+(twin?-offset:offset),1,p.z+backshift-.45);
       if(q){
         const read=vals=>vals.map((v,i)=>'XYZ'[i]+' '+v.toFixed(1)).join('   ');
-        const line='JEPA    '+read(q.predicted)+' cm'+(q.actual?'\nActual  '+read(q.actual)+' cm':'')+
+        const line=truck.walk?.rate===0?'Waiting for the inspector':truck.walk?.rate<1?'Slowing for the crossing':'JEPA    '+read(q.predicted)+' cm'+(q.actual?'\nActual  '+read(q.actual)+' cm':'')+
           (truck.phase==='impact'?'\nImpact · cooling '+Math.ceil(truck.remaining)+'s':q.actual?'\nError '+q.error.toFixed(1)+' cm':'');
         if(meter.textContent!==line)meter.textContent=line;
       }
