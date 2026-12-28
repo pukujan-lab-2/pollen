@@ -105,7 +105,7 @@ function building(scene,twin){
   for(const s of [-1,1]){
     box(shell,3.86*s,3.37,-28.72,.16,1.5,.16,rail);
     for(let i=0;i<20;i++){
-      box(shell,(i-9.5)*.785,.09,-18.1+1.01*s,.39,.02,.086,'!#ffa64a').rotation.y=.42;
+      box(shell,(i-9.5)*.785,.09,-19.2+3.21*s,.39,.02,.086,'!#ffa64a').rotation.y=.42;
     }
   }
   for(const sign of [-1,1])box(shell,sign*1.5,1.52,-28.48,.065,2.88,.22,lilac);
@@ -346,14 +346,14 @@ export function warehouseScene(scene,bot){
   return (s,now)=>{
     rack(s.gear);
     const pose=s.lift?deliveryPose(s.lift,now):null;
-    const idle=!pose&&s.layout?.debris?{worker:inspector(s.layout.epoch,now-(s.layout.since??now))}:null;
+    const idle=!pose&&s.layout?.debris?{worker:inspector(s.layout.epoch,now-(s.layout.since??now),s.layout.debris,s.patrolAnchor)}:null;
     update(s.lift,pose);
     card.visible=!!s.ticket?.carrying;
     const wall=(s.wall??0)+Math.max(0,performance.now()-(s.received??0));
     const elapsed=s.layout.changed?(wall-s.layout.changed)/1000:8;
     const sim=s.simulation;
     if(sim&&!s.lift){
-      const a=rehearsal(sim,Math.min(trialSeconds,Math.max(0,(wall-sim.start)/1000))*1.55,s.layout.epoch);
+      const a=rehearsal(sim,Math.min(trialSeconds,Math.max(0,(wall-sim.start)/1000))*1.55,s.layout.epoch,s.layout.debris);
       twin(s.layout,a.lift,a.time,a.pose,elapsed,true);
     }else twin(s.layout,s.lift,now,pose,elapsed,true);
     warehouse(s.layout,s.lift,now,pose,elapsed,false,idle);

@@ -8,7 +8,7 @@ import {pilot,observations,advancePilot,distanceToTruck} from '../caretaker/cros
 import {liftPose} from '../caretaker/fulfillment.mjs';
 import {batch,shiftFor} from '../caretaker/trials.mjs';
 const {inputs,expected}=JSON.parse(readFileSync(new URL('./worker-parity.json',import.meta.url)));
-const predicted=predictor(weights)(inputs.slice(0,3),inputs.slice(3,6))(inputs.slice(6));
+const predicted=predictor(weights)(inputs.slice(0,4),inputs.slice(4,8))(inputs.slice(8));
 assert(expected.every((x,i)=>Math.abs(x-predicted[i])<.001));
 let ae=0,stationary=0,constant=0,points=0;
 for(let seed=90200;seed<90300;seed++)for(let t=1;t<63;t+=1.5){
@@ -24,12 +24,12 @@ const start=performance.now();
 for(let i=0;i<180;i++){
   const layout=shiftFor(98000+i),bay='ABCD'[i%4];
   const b=batch(layout,bay);if(!b.best)continue;
-  const lift={trial:b.runs[b.best-1].trial,bay,started:0},p=pilot(layout.epoch,i%11);
+  const lift={trial:b.runs[b.best-1].trial,bay,started:0},p=pilot(layout.epoch,i%11,0,layout.debris);
   for(let k=0;k<1000;k++){
     advancePilot(lift,p,k/10);
     const pose=liftPose(lift,p.time);
     if(pose.phase==='ready'){done++;break}
-    const gap=distanceToTruck(pose,inspector(p.seed,p.offset+k/10));
+    const gap=distanceToTruck(pose,inspector(p.seed,p.offset+k/10,p.boxes,p.anchor));
     minimum=Math.min(minimum,gap);
     if(gap<0)collisions++;
     if(k===999)held++;

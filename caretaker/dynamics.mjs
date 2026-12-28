@@ -38,7 +38,7 @@ export function shiftFor(epoch){
   const angle=slots.map((j,i)=>(j===0?1:j===3?-1:((epoch+i)%2?1:-1))*(14+Math.floor(roll()*15)));
   const rackX=slots.map(j=>[-6,-2,2,6][j]*width/100);
   const debris=Array.from({length:3},(_,i)=>({
-    x:(i-1)*4+(roll()-.5)*2.1,z:-18.1+(roll()-.5)*.84,
+    x:(i-1)*4+(roll()-.5)*2.1,z:-19.18+(roll()-.5)*3.37,
     yaw:(roll()-.5)*2.75,side:i!==1
   }));
   const grip=.79+roll()*.39;
@@ -64,7 +64,7 @@ export function coast({brakeAt,speed,brake},grip){
 }
 export function scan(box){
   // Range scanner rounds to 1 cm. The vehicle starts from rest on the apron.
-  return [Math.round(box.x*100)/700,(box.z+18.1)/.5,box.yaw/1.4];
+  return [Math.round(box.x*100)/700,(Math.round(box.z*100)/100+19.2)/5.3,box.yaw/1.4];
 }
 export function motorInput({brakeAt,speed,brake}){
   return [brakeAt/7,(speed-1.45)/.75,(brake-3.2)/1.6];

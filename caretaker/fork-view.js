@@ -11,7 +11,7 @@ const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 const write=(el,s)=>{if(el.textContent!==s)el.textContent=s};
 const clock=ms=>[Math.floor(ms/60000),Math.floor(ms/1000)%60].map(n=>String(n).padStart(2,'0')).join(':');
 const period=trialSeconds*1000;
-const modelURL='/fork-model.js?v=crossing2';
+const modelURL='/fork-model.js?v=warehouse2d1';
 const rowsFor=book=>book.runs.map(row=>({...row,bay:book.bay}));
 function tile(grid,click){
   const el=document.createElement('button');
@@ -58,7 +58,7 @@ export async function showReplay(sound){
     if(!canPlace(frame,layout.debris)){
       pending=null;
       deferred=layout;
-      write($('taskLine'),'Truck in the crossing. The boxes will move when it clears.');
+      write($('taskLine'),'Space occupied. The box will move once it clears.');
       return false;
     }
     deferred=null;
@@ -120,7 +120,7 @@ export async function showReplay(sound){
     if(!summary.hidden)report(current,focus,select);
     const part=bays.find(b=>b.bay===current.bay).part;
     write($('bayLabel'),part+' · Bay '+current.bay+' · '+current.rows[0].trial.height+' cm');
-    write($('taskLine'),editing&&!current.comparison?'Drag any orange box onto the route. Changes stay in your browser.':
+    write($('taskLine'),editing&&!current.comparison?'Drag a box anywhere on the open floor. Changes stay in your browser.':
       focus&&!current.comparison&&!current.selected&&!current.loaded?
       'Route '+focus+' · '+verdict[current.rows[focus-1].reason]+'. '+(inside?'Choose a camera to look around.':'Drag a box to reroute. Pink ring = inspector in 1 s.'):message(current));
   }
@@ -154,13 +154,17 @@ export async function showReplay(sound){
   };
   $('dismissReport').onclick=()=>{summary.hidden=true;sync();$('reportToggle').focus()};
   $('restoreLive').onclick=()=>{local=null;editor.previous(null);all();poll()};
+  let gesture,original;
   function predict(layout){
-    const bay=current.bay,previous=current.rows[focus-1].trial;
+    const bay=current.bay;
+    if(!gesture||gesture!==editor.gesture)original=current.rows[focus-1].trial;
+    gesture=editor.gesture;
+    const previous=original;
     const book=engine.batch(layout,bay);
-    const comparison={...engine.clearance(layout,previous.lane),previous};
+    const comparison={...engine.clearance(layout,previous.lane,previous.bend,previous),previous};
     local=current={layout,book,bay,rows:rowsFor(book),start:now(),comparison};
-    editor.previous(previous.lane);
-    drive.change(book.best?current.rows[book.best-1]:null);
+    editor.previous(previous);
+    drive.change(book.best?current.rows[book.best-1]:null,layout.debris);
     frame=drive.frame;focus=book.best??focus;cycle=null;
     sync();
   }
@@ -252,9 +256,14 @@ export async function showReplay(sound){
       }
       const p=frame.pose;
       if(['ready','blocked','short','impact','retry'].includes(p.phase)&&!frame.p.hold&&!cycle)cycle=t+2500;
-      if(frame.p.hold)write($('taskLine'),'Aisle blocked. Open a gap by moving or removing a box.');
+      if(deferred)write($('taskLine'),'Space occupied. The box will move once it clears.');
+      else if(frame.p.hold)write($('taskLine'),'Aisle blocked. Open a gap by moving or removing a box.');
       else if(frame.pending)write($('taskLine'),'New route checked. The truck will switch lanes on the next clear turn.');
       else if(!deferred&&current.comparison&&$('taskLine').textContent.startsWith('New route'))write($('taskLine'),message(current));
+      if(editor.gesture&&!deferred){
+        const o=(pending??current.layout).debris[editor.pick];
+        if(o)write($('taskLine'),'Box '+(editor.pick+1)+' · X '+o.x.toFixed(1)+' m · Z '+o.z.toFixed(1)+' m · '+current.book.passed+'/10 clear');
+      }else if($('taskLine').textContent.startsWith('Box '))write($('taskLine'),message(current));
       const walk=p.walk;
       const note=walk.reason==='guard'?'Safety stop':walk.rate===0?'Waiting for inspector':walk.rate<1?'Slowing for inspector':
         walk.worker.paused?'Inspector stopped':'Inspector walking';

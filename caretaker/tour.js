@@ -10,7 +10,7 @@ const replaySlides=[
   ['Which route works?','These are replays of the same warehouse. Each truck tries a different route around the fallen boxes. Tap a room and pick a camera. The minimap shows where you’re looking.'],
   ['How close is too close?','JEPA predicts the gap to the nearest fallen box. The simulator measures it. Pip needs at least 16 cm, a clean pickup, a delivery and a parked truck. Open Trial report to compare all ten.'],
   ['Watch the inspector','The pink circle shows where JEPA expects the inspector in one second. Every tenth of a second the controller can slow down or wait. The safety check also allows room for sudden turns.'],
-  ['Change the outcome','Drag an orange box while the truck moves. Choose Move a box to block the whole aisle, then remove a box. Your browser retests ten routes. Pip’s shared warehouse stays the same.']
+  ['Change the outcome','Drag an orange box sideways or toward a shelf while the truck moves. Choose Move a box to block the whole aisle, then remove a box. Your browser retests ten routes. Pip’s shared warehouse stays the same.']
 ];
 export function tour(replay,camera){
   const steps=replay?replaySlides:slides,key='pollen.intro.1',panel=$('introTour');

@@ -1,4 +1,5 @@
-import {V,T,group,box,batch} from '../src/kit.js';
+import {pathPoint} from './fulfillment.mjs';
+import {V,T,group,box} from '../src/kit.js';
 import {barrier} from './reroute.mjs';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const $=id=>document.getElementById(id);
@@ -6,10 +7,10 @@ const $=id=>document.getElementById(id);
 // pointer, so translating a carton doesn't also move the room.
 export function floorEditor(grid,scene,change){
   const previous=group(scene);
-  for(let i=0;i<20;i++)box(previous,0,.148,-14.9-i*.435,.14,.024,.22,'!#ff7967');
-  batch(previous);previous.visible=false;
+  const marks=Array.from({length:20},()=>box(previous,0,.148,0,.14,.024,.22,'!#ff7967'));
+  previous.visible=false;
   const ray=new T.Raycaster(),floor=new T.Plane(V(0,1,0),-.55);
-  let active,view,rect,drag,pick=0;
+  let active,view,rect,drag,pick=0,gesture=0;
   function locate(e){
     const x=2*(e.clientX-rect.left)/rect.width-1,y=1-2*(e.clientY-rect.top)/rect.height;
     ray.setFromCamera({x,y},view);
@@ -24,19 +25,20 @@ export function floorEditor(grid,scene,change){
     $('addCrate').disabled=debris.length>=7;
   }
   function update(i,x,z){
-    x=clamp(x,-6.42,6.42);z=clamp(z,-18.5,-17.68);
+    const edge=active.width*.080-1.05;
+    x=clamp(x,-edge,edge);z=clamp(z,-24.15,-14.1);
     if(!free(x,z,i))return;
     commit(active.debris.map((o,j)=>j===i?{...o,x,z}:o),i);
   }
   const handles=Array.from({length:7},(_,i)=>{
     const el=document.createElement('button');
     el.className='crateHandle';el.hidden=true;
-    el.setAttribute('aria-label','Move box '+(i+1)+' across the aisle');
+    el.setAttribute('aria-label','Move box '+(i+1)+' across the warehouse floor');
     el.title='Drag or use the arrow keys';
     el.onpointerdown=e=>{
       if(!e.isPrimary||!view)return;
       e.stopPropagation();el.setPointerCapture(e.pointerId);
-      pick=i;const p=locate(e),o=active.debris[i];
+      gesture++;pick=i;const p=locate(e),o=active.debris[i];
       drag={id:e.pointerId,x:o.x-p.x,z:o.z-p.z};
     };
     el.onpointermove=e=>{
@@ -45,7 +47,7 @@ export function floorEditor(grid,scene,change){
     };
     el.onlostpointercapture=()=>drag=null;
     el.onkeydown=e=>{
-      const delta={ArrowLeft:[-.2,0],ArrowRight:[.2,0],ArrowDown:[0,.12],ArrowUp:[0,-.12]}[e.key];
+      const delta={ArrowLeft:[-.2,0],ArrowRight:[.2,0],ArrowDown:[0,.25],ArrowUp:[0,-.25]}[e.key];
       if(!delta)return;
       e.preventDefault();pick=i;
       const o=active.debris[i];update(i,o.x+delta[0],o.z+delta[1]);
@@ -76,9 +78,16 @@ export function floorEditor(grid,scene,change){
         $('addCrate').disabled=active.debris.length>=7;
       }
     },
-    previous(lane){previous.visible=lane!=null;previous.position.x=lane??0},
+    previous(route){
+      previous.visible=!!route;
+      if(route)for(const [i,line] of marks.entries()){
+        const z=-14.9-i*.435,path=pathPoint(route,z);
+        line.position.set(path.x,.148,z);line.rotation.y=path.angle;
+      }
+    },
     hide,
     get pick(){return pick},
+    get gesture(){return drag?gesture:null},
     draw(cam,bounds){
       view=cam;rect=bounds;
       handles.forEach((el,i)=>{

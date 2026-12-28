@@ -706,7 +706,7 @@ test('the replay compares alternative controls under identical conditions withou
 });
 
 import {book,batch,authorize,optionsFor,clearance,activeRun,testRoute,margin} from './trials.mjs';
-import {visibleRoutes,playback,trialSeconds} from './fulfillment.mjs';
+import {visibleRoutes,playback,trialSeconds,pathPoint} from './fulfillment.mjs';
 import {warehouseClock} from './warehouse-clock.mjs';
 import {publicComment} from './world.mjs';
 import {bubbleText,spokenPrefix,readSpeech} from './speech.mjs';
@@ -914,7 +914,7 @@ test('a loaded truck waits for space, replans and returns with the same carton',
   const d=privateDrive(launchTrial(s,s.row,0));
   for(let i=0;i<700&&d.frame.pose.phase!=='carry';i++)d.step(.05);
   assert.equal(d.frame.pose.phase,'carry');
-  const position=f=>[f.pose.x,f.pose.z,f.pose.yaw,f.pose.h,...f.pose.cargo];
+  const position=f=>[f.pose.x,f.pose.z,f.pose.yaw,f.pose.h,...f.pose.cargo].map(v=>v.toFixed(8));
   const before=position(d.frame);
   const next=scenario([{x:s.row.trial.lane,z:-18.1,yaw:0}]);
   assert.notEqual(next.row.trial.lane,s.row.trial.lane);
@@ -927,7 +927,7 @@ test('a loaded truck waits for space, replans and returns with the same carton',
     const f=d.step(.05);
     if(Math.abs(f.pose.z+18.1)<.15){
       assert.equal(f.pose.phase,'carry');
-      assert(Math.abs(f.pose.x-next.row.trial.lane)<.001);
+      assert(Math.abs(f.pose.x-pathPoint(next.row.trial,f.pose.z).x)<.001);
       assert(!canPlace(f,barrier()));crossed=true;
     }
   }
@@ -938,4 +938,26 @@ test('run summaries show crossing counts without exposing the patrol state',()=>
   const reports=[{id:'test',dispatches:[{}, {number:2,part:'Copper',patrol:{seed:20,checks:75,stops:3,yieldSeconds:3.8}}]}];
   const page=journal({...initial(),reports},new URLSearchParams('tab=summary&id=test'));
   assert.deepEqual(page.report.crossings,[{route:2,part:'Copper',checks:75,stops:3,wait:3.8}]);
+});
+
+import {inspector} from './inspector.mjs';
+test('a depth-only edit changes the steering curve and the selected route',()=>{
+  const layout=shiftFor(6000000),before=batch(layout,'A');
+  const old=layout.debris[1].x;
+  layout.debris[1].z=-23.25;
+  const after=batch(layout,'A'),q=after.runs[after.best-1].trial;
+  assert.equal(layout.debris[1].x,old);
+  assert.notEqual(after.best,before.best);
+  assert.notEqual(q.bend,0);
+  assert(Math.abs(pathPoint(q,-17).x-pathPoint(q,-22).x)>1);
+  const p=liftPose({trial:q,bay:'A',started:0},4.8);
+  assert(Math.abs(pathPoint(q,p.z).x-p.x)<.00001);
+});
+test('the patrol changes depth and width, pauses and avoids boxes',()=>{
+  const layout=shiftFor(6000011);
+  const path=Array.from({length:801},(_,i)=>inspector(layout.epoch,i/10,layout.debris));
+  const span=k=>Math.max(...path.map(p=>p[k]))-Math.min(...path.map(p=>p[k]));
+  assert(span('x')>6&&span('z')>4);
+  assert(path.some(p=>p.paused));
+  assert(path.every(p=>layout.debris.every(b=>Math.hypot(p.x-b.x,p.z-b.z)>1)));
 });

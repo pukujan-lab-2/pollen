@@ -1,10 +1,10 @@
 import weights from './aisle-weights.mjs';
 import {predictor} from './forecaster.mjs';
 import {scan,coast,motorInput,shiftFor,layoutPeriod} from './dynamics.mjs';
-import {bays,timing,trialSeconds,liftPose,visibleRoutes} from './fulfillment.mjs';
+import {aisle,turnZ,strip,dockX,pathPoint,bays,timing,trialSeconds,liftPose,visibleRoutes} from './fulfillment.mjs';
 import {lock,measure} from './dispatch.mjs';
 const aislePredictor=predictor(weights);
-export const routeModel='aisle-jepa-1',margin=.16;
+export const routeModel='aisle-jepa-2',margin=.16;
 export {shiftFor,layoutPeriod};
 export const aisleForecast=(box,motor)=>{
   const obs=scan(box);
@@ -13,46 +13,84 @@ export const aisleForecast=(box,motor)=>{
 // Half-width of the truck (including its wheels and cargo) plus the
 // projected half-width of the rotated carton. A negative gap means overlap.
 export const boxSpan=a=>.45*Math.abs(Math.cos(a))+.414*Math.abs(Math.sin(a));
-const separation=(dx,yaw)=>Math.abs(dx)-.67-boxSpan(yaw);
-const round=x=>Math.round(x*1000)/1000;
-function forecast(scans,motor){
-  const offsets=scans.map(run=>run(motorInput(motor)));
-  return Math.min(...offsets.map(([dx,,yaw])=>separation(dx,yaw)));
+// Compare the swept width of both directions of travel (with forks) to
+// each oriented carton. The same curve is used for the path, mast and map.
+// Samples are precomputed in the local frame of a braking point.
+const turns=[0,1.32,-1.32,2.65,-2.65];
+const shapes=new Map();
+function profile(bend){
+  if(shapes.has(bend))return shapes.get(bend);
+  const samples=Array.from({length:39},(_,i)=>{
+    const z=aisle-strip*i/38,p=pathPoint({lane:0,bend},z);
+    return {z,x:p.x,c:Math.cos(p.angle),s:Math.sin(p.angle)};
+  });
+  shapes.set(bend,samples);return samples;
 }
-// Independent test. The truck crosses the clutter on a single heading,
-// in both directions. All turns are in the two empty staging strips.
-export function clearance(layout,lane){
-  const gaps=layout.debris.map(o=>separation(o.x-lane,o.yaw));
+const round=x=>Math.round(x*1000)/1000;
+function gapAt(dx,z,yaw,lane,bend=0,dock){
+  const a=Math.cos(yaw),b=Math.sin(yaw);
+  const sx=.45*Math.abs(a)+.414*Math.abs(b),sz=.45*Math.abs(b)+.414*Math.abs(a);
+  let gap=Infinity;
+  for(const u of profile(bend)){
+    const x=dx-u.x,d=z-u.z;
+    if(Math.abs(d)>3+gap)continue;
+    const c=Math.abs(a*u.c+b*u.s),s=Math.abs(b*u.c-a*u.s);
+    const side=Math.abs(x*u.c-d*u.s)-.67-.45*c-.414*s;
+    const forward=Math.abs(x*u.s+d*u.c)-1.78-.45*s-.414*c;
+    gap=Math.min(gap,Math.max(side,forward));
+  }
+  // Turns and sideways transfers on either apron sweep a wider footprint.
+  if(z>aisle-2.9||z<turnZ+2.9){
+    const x=dx+lane,far=z<turnZ+2.9;
+    const depth=Math.abs(z-(far?turnZ:aisle));
+    const corner=far?lane+bend:lane;
+    const other=far?(dock??corner):0;
+    const lo=Math.min(corner,other,far?other:2),hi=Math.max(corner,other,far?other:2);
+    gap=Math.min(gap,Math.hypot(x-corner,depth)-2.49,Math.hypot(x-other,depth)-2.49,
+      Math.max(depth-.68-sz,Math.max(lo-x,x-hi)-1.79-sx));
+    if(!far)gap=Math.min(gap,Math.hypot(x-2,depth)-2.49);
+  }
+  return gap;
+}
+export function clearance(layout,lane,bend=0,q){
+  const dock=q?dockX(q):undefined;
+  const gaps=layout.debris.map(o=>gapAt(o.x-lane,o.z,o.yaw,lane,bend,dock));
   const gap=Math.min(...gaps),nearest=gaps.indexOf(gap);
-  const wall=layout.width*.0813-Math.abs(lane)-1.82-.14;
+  const wall=layout.width*.0813-Math.max(Math.abs(lane),Math.abs(lane+bend))-1.82-.14;
   return {gap,nearest,wall};
 }
 function plan(layout,bay,i,roundNo,alignments=[]){
   const scans=layout.debris.map(o=>{const obs=scan(o);return aislePredictor(obs,obs)});
   const speed=(roundNo?1:1.25+.21*(i%4)),brake=2.4+.55*((i+roundNo)%4);
   const sign=i<5?-1:1;
-  // Score a family of braking points in each lane, before seeing floor grip.
   const target=(i-4.5)*1.21*(roundNo?.95:1);
+  const approach=roundNo||i%3===1?1:0;
+  const q=alignments[approach]??=lock(layout,bay,approach),dock=dockX(q);
   let best;
   for(let j=-4;j<=4;j++){
-    const motor={speed,brake,brakeAt:target+j*.085-sign*speed**2/(2*brake)};
+    const lane=target+j*.085;
+    const motor={speed,brake,brakeAt:lane-sign*speed**2/(2*brake)};
     if(Math.sign(motor.brakeAt)!==sign)continue;
-    const predicted=forecast(scans,motor);
-    const score=Math.min(.48,predicted)-.008*Math.abs(j);
-    if(!best||score>best.score)best={motor,predicted,score};
+    const offsets=scans.map(run=>run(motorInput(motor)));
+    // The predictor estimates the post-braking ranges. The planner compares
+    // steering curves against those predictions without seeing the floor grip.
+    for(const bend of turns){
+      if(Math.abs(lane+bend)>layout.width*.0813-2.23)continue;
+      let predicted=Infinity;
+      for(const [dx,dz,yaw] of offsets)predicted=Math.min(predicted,gapAt(dx,dz-19.2,yaw,lane,bend,dock));
+      const score=Math.min(.72,predicted)-.008*Math.abs(j)-.06*Math.abs(bend);
+      if(!best||score>best.score)best={motor,predicted,score,bend};
+    }
   }
-  const {motor,predicted}=best;
-  const approach=roundNo||i%3===1?1:0;
-  const q=alignments[approach]??=lock(layout,bay,approach);
-  return {...q,motor,number:i+1,routeModel,round:roundNo,predictedGap:round(predicted)};
+  return {...q,motor:best.motor,bend:best.bend,number:i+1,routeModel,round:roundNo,predictedGap:round(best.predicted)};
 }
 export function testRoute(layout,bay,spec){
   const lane=coast(spec.motor,layout.grip);
-  const {gap,nearest,wall}=clearance(layout,lane);
+  const {gap,nearest,wall}=clearance(layout,lane,spec.bend,spec);
   const q={...spec,lane,gap:round(gap),nearest};
   for(const key of ['actual','outcome','error','blockedZ'])delete q[key];
   const blocked=gap<margin||wall<margin;
-  if(blocked)q.blockedZ=layout.debris[nearest].z+boxSpan(layout.debris[nearest].yaw)+1.74;
+  if(blocked)q.blockedZ=Math.min(aisle,layout.debris[nearest].z+2.54);
   const lift={part:bays.find(b=>b.bay===bay).part,bay,trial:q,started:0};
   let reason;
   if(blocked)reason=wall<margin?'wall':gap<0?'blocked':'tight';

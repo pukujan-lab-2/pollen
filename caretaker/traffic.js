@@ -1,5 +1,5 @@
 import {group,box,ring,cyl,batch,pi,chrome,mark} from '../src/kit.js';
-import {waypoints} from './fulfillment.mjs';
+import {waypoints,pathPoint} from './fulfillment.mjs';
 
 const clamp=n=>Math.min(1,Math.max(0,n));
 const ease=n=>{const k=clamp(n);return k*k*(3-2*k)};
@@ -51,7 +51,16 @@ export function traffic(scene,objects){
     const boxes=layout?.debris;
     cart.visible=!!boxes&&elapsed>=0&&elapsed<4.45;
     const x=-10+elapsed*4.65;
-    if(cart.visible)cart.position.set(x,0,-18.97);
+    const zAt=position=>{
+      if(!boxes)return -19;
+      const order=boxes.slice().sort((a,b)=>a.x-b.x);
+      const i=order.findIndex(b=>b.x>=position);
+      if(i<0)return order.at(-1).z;
+      if(!i)return order[0].z;
+      const a=order[i-1],b=order[i];
+      return a.z+(b.z-a.z)*ease((position-a.x)/Math.max(.01,b.x-a.x));
+    };
+    if(cart.visible)cart.position.set(x,0,zAt(x));
     crates.forEach(({body,warning},i)=>{
       const o=boxes?.[i];
       body.visible=warning.visible=!!o;
@@ -60,7 +69,7 @@ export function traffic(scene,objects){
       const fall=clamp(t/.51),open=ease(t/.65);
       body.visible=t>-.16;
       const jump=Math.max(0,Math.sin((t-.51)*22))*.146*(1-clamp((t-.51)/.35));
-      body.position.set(o.x+Math.min(0,t)*4.65,.512+(1-fall*fall)*.84+jump,o.z-(o.z+18.97)*(1-open));
+      body.position.set(o.x+Math.min(0,t)*4.65,.512+(1-fall*fall)*.84+jump,cart.visible&&t<0?zAt(x):o.z);
       body.rotation.set((1-open)*1.48,o.yaw*open,(1-open)*-.36);
       warning.visible=t>=0;
       warning.position.set(o.x,.136,o.z);
@@ -70,7 +79,7 @@ export function traffic(scene,objects){
 }
 export function routeLines(scene,color){
   const root=group(scene),lines=[];
-  for(let i=0;i<4;i++){
+  for(let i=0;i<15;i++){
     const g=group(root);
     box(g,0,0,0,.099,.014,1,'!'+color);
     lines.push(g);
@@ -89,6 +98,6 @@ export function routeLines(scene,color){
     });
     goal.position.set(q.lane,.135,-14.7);
     warning.visible=failed;
-    if(failed)warning.position.set(q.lane,.16,q.blockedZ??-18.1);
+    if(failed)warning.position.set(pathPoint(q,q.blockedZ??-18.1).x,.16,q.blockedZ??-18.1);
   };
 }

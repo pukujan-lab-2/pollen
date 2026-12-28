@@ -36,11 +36,12 @@ export function report(page,number,select){
       metric('Truck X / Z / lift (m)','<span id="trackingXYZ"></span>')+'</div>'+
     '<h3>Inspector crossing</h3><p>Pip picks a route. JEPA estimates where the inspector will be in one second. The controller checks ten times a second whether to slow down or stop.</p><div class="trialData">'+
     metric('Controller','<span id="walkAction"></span>')+
-    metric('Position now · X','<span id="walkNow"></span>')+
-    metric('JEPA in 1 s · X','<span id="walkNext"></span>')+
+    metric('Now · X / Z (m)','<span id="walkNow"></span>')+
+    metric('In 1 s · X / Z (m)','<span id="walkNext"></span>')+
     metric('Last 1 s error','<span id="walkErr"></span>')+
     metric('Stops · wait','<span id="walkWait"></span>')+'</div>'+
     '<h3>Gap to the nearest box</h3><div class="trialData">'+
+    metric('Steering offset', (q.bend??0).toFixed(2)+' m')+
     metric('Prediction error',cm(Math.abs(q.predictedGap-q.gap)))+
     metric('Minimum clearance','16 cm')+'</div>'+
     '<h3>Fork alignment · cm</h3><p>X sideways / Y distance / Z height</p><div class="trialData">'+
@@ -53,13 +54,14 @@ export function report(page,number,select){
     metric('Braking',q.motor.brake.toFixed(2)+' m/s²')+
     metric('Shift / drive / lift',q.action.map(v=>+v.toFixed(3)).join(' / '))+
     metric('Floor grip (simulator)',layout.grip.toFixed(2))+'</div>'+
-    '<p>The controller proposes ten paths. A JEPA model uses range readings to compare braking points. A second model uses two views of shelf markers to compare 125 fork settings. The camera and labels are for you. Distances are measured from the center of the truck. Load height is above the floor. The simulator checks each path using its own floor grip. The inspector model uses the last three helmet positions from a simulated overhead sensor. It estimates the next 0.25 to 1.5 seconds. The controller considers slower motion and a separate stopping rule accounts for sudden turns. The route ranking excludes these live waits.</p></details>';
+    '<p>The controller tests ten routes. A JEPA model estimates box positions after braking. The controller compares straight and curved paths against those estimates. A second model uses two views of shelf markers to compare 125 fork settings. The camera and labels are for you. Distances are measured from the center of the truck. Load height is above the floor. The simulator checks each path using its own floor grip. The inspector model uses the last three helmet positions from a simulated overhead sensor. It estimates the next 0.25 to 1.5 seconds. The controller considers slower motion and a separate stopping rule accounts for sudden turns. The route ranking excludes these live waits.</p></details>';
 }
 export function track(pose){
   const w=pose.walk;
   $('walkAction').textContent=({blocked:'No clear lane',guard:'Safety stop',slow:'Predicted crossing · slow',yield:'Predicted crossing · stop'})[w.reason]??'Following route';
-  $('walkNow').textContent=w.worker.x.toFixed(2)+' m';
-  $('walkNext').textContent=w.lead.x.toFixed(2)+' m';
+  const floorPosition=v=>v.x.toFixed(2)+' / '+v.z.toFixed(2);
+  $('walkNow').textContent=floorPosition(w.worker);
+  $('walkNext').textContent=floorPosition(w.lead);
   $('walkErr').textContent=w.error==null?'Measuring':cm(w.error);
   $('walkWait').textContent=w.stops+' · '+w.wait.toFixed(1)+' s';
   $('motionStep').textContent=w.reason==='blocked'?'Aisle blocked':!w.rate?'Yielding':pose.phase==='blocked'?'Stopped':labels[pose.phase];

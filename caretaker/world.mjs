@@ -288,13 +288,14 @@ function step(s,dt){
     s.run.dispatches.push({part,bay,at:s.now,commands,selection:'Pip',number,epoch,
       clearance:trial.gap,predictedClearance:trial.predictedGap,trials:[record(trial,s.now)]});
     s.lastRoute={epoch,bay,number,part,at:s.now};
-    s.lift={part,bay,started:s.now,phase:'forecast',trial,pilot:pilot(epoch,s.now-(s.layout.since??s.now))};
+    s.lift={part,bay,started:s.now,phase:'forecast',trial,pilot:pilot(epoch,s.now-(s.layout.since??s.now),0,s.layout.debris,s.patrolAnchor)};
     say(s,'Route '+number+' loaded. Sending the yellow forklift for '+part.toLowerCase()+'.','Warehouse');return;
   }
   if(m.leg==='hatch'){
     if(!equal(s.pos,pickup)||s.room!==5||s.hand||s.gear||s.lift?.phase!=='ready'||
        liftPose(s.lift,s.now).phase!=='ready')throw Error('Pickup hatch is locked');
     const part=s.lift.part;
+    s.patrolAnchor=s.lift.pilot?.anchor??null;
     s.hand={part,box:true,pickedAt:s.now};s.lift=null;
     s.run.dispatches.at(-1).collected=s.now;
     say(s,`I’ve got one box of ${part.toLowerCase()}. Back to storage.`,'Warehouse');

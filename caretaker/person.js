@@ -1,11 +1,16 @@
 import {group,box,cyl,ball,ring,aura,batch} from '../src/kit.js';
-import {crossing} from './inspector.mjs';
+
 
 export function patrol(scene,objects){
   const worker=group(scene),body=group(worker),suit='#254368',vest='#ff9939',stripe='!#fff8be',hat='#ffe139',boot='#0c243a';
   if(objects)objects.push({node:worker,kind:'worker',name:'Inspector',y:1.08,size:[.78,1.94,.67]});
   const stripes=group(scene);
-  for(let i=-15;i<=15;i++)box(stripes,i*.54,.126,crossing,.25,.02,.92,'#8daac1');
+  for(const x of [-6.85,6.85]){
+    for(const z of [-23.25,-15.9]){
+      box(stripes,x,.126,z,.74,.022,.07,'#c295bd');
+      box(stripes,x+Math.sign(x)*.34,.126,z+(z<-20?.34:-.34),.07,.022,.74,'#c295bd');
+    }
+  }
   batch(stripes);
   aura(worker,0,.151,0,1.4,1.2,'#050918',.75);
   ring(worker,0,.153,0,.5,.036,'!#ff7ab8');

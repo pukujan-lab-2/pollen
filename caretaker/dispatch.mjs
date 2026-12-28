@@ -7,6 +7,7 @@ export function syncLayout(s,ms){
   if(s.lift||s.job?.type==='dispatch')return;
   const epoch=Math.floor(ms/layoutPeriod);
   if(s.layout?.epoch!==epoch||!s.layout.debris){
+    s.patrolAnchor=null;
     s.layout={...shiftFor(epoch),changed:ms,since:s.now};
   }
   s.layout.since??=s.now;

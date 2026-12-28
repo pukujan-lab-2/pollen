@@ -1,47 +1,66 @@
-// A moving inspection patrol across the crosswalk. Only the scene and the
-// sensor can sample this path. The planner has no seed or destination input.
+// The inspector has a private itinerary. Only simulated observations go to
+// the predictor. X runs across the floor, Z runs from the belt to the racks.
 import {random} from './dynamics.mjs';
-export const crossing=-20.35,maxWalk=1.55;
-const cache=new Map();
+export const crossing=-19.2,maxWalk=1.55;
+const cache=new Map(),empty=[],parking={x:0,z:-15.26};
 const rand=(roll,a,b)=>a+roll()*(b-a);
-const edge=6.95;
-function leg(state){
-  const r=state.roll,previous=state.legs.at(-1);
-  const x=previous?.to??rand(r,-5.8,5.8),z=previous?.endZ??rand(r,-.23,.23);
-  const dir=previous?Math.abs(x)>6?-Math.sign(x):previous.dir:r()<.5?1:-1;
-  // Random inspection stops, with occasional reversals after a short pause.
-  // Every other destination is an end of the walkway, avoiding endless pacing in place.
-  const side=previous&&Math.abs(x)<6&&r()<.32?-dir:dir;
-  const to=previous?.interior||Math.abs(side*edge-x)<4||r()<.3?side*edge:
-    x+side*rand(r,2.2,Math.abs(side*edge-x)-1.2);
-  const endZ=rand(r,-.23,.23),speed=rand(r,.89,maxWalk);
-  const length=Math.hypot(to-x,endZ-z),ramp=.43,duration=length/speed+ramp;
-  const start=previous?.until??0;
-  const until=start+duration+rand(r,1,3);
-  state.legs.push({x,z,to,endZ,length,dir:side,interior:Math.abs(to)<6,speed,start,duration,ramp,until,travel:(previous?.travel??0)+(previous?.length??0)});
+const distance=(a,b)=>Math.hypot(b.x-a.x,b.z-a.z);
+const destination=r=>({x:rand(r,-6.75,6.75),z:rand(r,-23.46,-15.57)});
+function free(a,b,obstacles){
+  const dx=b.x-a.x,dz=b.z-a.z,den=dx*dx+dz*dz;
+  // The parking pad is occupied even before a driver starts a run.
+  const u=den?Math.max(0,Math.min(1,((parking.x-a.x)*dx+(parking.z-a.z)*dz)/den)):0;
+  if(Math.hypot(a.x+dx*u-parking.x,a.z+dz*u-parking.z)<1.58)return false;
+  return obstacles.every(o=>{
+    const t=den?Math.max(0,Math.min(1,((o.x-a.x)*dx+(o.z-a.z)*dz)/den)):0;
+    return Math.hypot(o.x-a.x-dx*t,o.z-a.z-dz*t)>1.01;
+  });
 }
-export function inspector(seed,time){
-  let state=cache.get(seed);
-  if(!state){
-    if(cache.size>=32)cache.delete(cache.keys().next().value);
-    state={roll:random(Math.imul(seed,351749)+32143),legs:[]};cache.set(seed,state);
+function leg(state){
+  const {roll:r,boxes,anchor}=state,previous=state.legs.at(-1);
+  let from=previous?.to??anchor;
+  if(!from){
+    do{from=destination(r)}while(!free(from,from,boxes)||Math.hypot(from.x,from.z+14.7)<2.5);
   }
-  const t=Math.max(0,time+1);
+  let to,length=0;
+  // Prefer long diagonal walks between inspection points. On a crowded
+  // floor choose a shorter clear segment instead of walking through cargo.
+  for(let i=0;i<110;i++){
+    const b=destination(r),d=distance(from,b);
+    if(d<(i<25?4:1)||!free(from,b,boxes))continue;
+    if(!previous&&anchor?.away&&i<90&&
+       (b.x-from.x)*(from.x-anchor.away.x)+(b.z-from.z)*(from.z-anchor.away.z)<0)continue;
+    if(d>length){to=b;length=d}
+    if(i>15||Math.abs(b.z-from.z)>2.6&&Math.abs(b.x-from.x)>2.2)break;
+  }
+  const speed=rand(r,.89,maxWalk),ramp=.43;
+  const duration=length?length/speed+ramp:.3,start=previous?.until??0;
+  const until=start+duration+rand(r,1,3);
+  state.legs.push({from,to:to??from,length,speed,start,duration,ramp,until,
+    travel:previous?previous.travel+previous.length:anchor?.travel??0});
+}
+export function inspector(seed,time,boxes=empty,anchor=null){
+  const key=seed+'|'+JSON.stringify([boxes,anchor]);
+  let state=cache.get(key);
+  if(!state){
+    if(cache.size>=40)cache.delete(cache.keys().next().value);
+    state={roll:random(Math.imul(seed,351749)+32143+Math.round((anchor?.at??0)*1009)),legs:[],boxes,anchor};
+    cache.set(key,state);
+  }
+  const t=Math.max(0,time-(anchor?.at??-1));
   while(!state.legs.length||state.legs.at(-1).until<t)leg(state);
   const q=state.legs.find(l=>l.until>=t);
   const u=Math.min(t-q.start,q.duration),left=q.duration-u;
-  const speed=q.speed*Math.min(1,u/q.ramp,left/q.ramp);
-  const d=u<q.ramp?q.speed*u*u/(2*q.ramp):left<q.ramp?q.length-q.speed*left*left/(2*q.ramp):q.speed*(u-q.ramp*.5);
-  const p=d/q.length;
-  return {x:q.x+(q.to-q.x)*p,z:crossing+q.z+(q.endZ-q.z)*p,speed,travel:q.travel+d,
-    yaw:Math.atan2(q.to-q.x,q.endZ-q.z),paused:t-q.start>=q.duration};
+  const speed=q.length?q.speed*Math.min(1,u/q.ramp,left/q.ramp):0;
+  const d=!q.length?0:u<q.ramp?q.speed*u*u/(2*q.ramp):left<q.ramp?q.length-q.speed*left*left/(2*q.ramp):q.speed*(u-q.ramp*.5);
+  const p=q.length?d/q.length:0,dx=q.to.x-q.from.x,dz=q.to.z-q.from.z;
+  return {x:q.from.x+dx*p,z:q.from.z+dz*p,speed,travel:q.travel+d,
+    yaw:Math.atan2(dx,dz),paused:t-q.start>=q.duration||!q.length};
 }
-// A fixed overhead sensor quantizes the helmet marker to a 2.5 cm pixel.
-// Neither side of the model boundary has access to a person's intended next step.
 export function helmet(person){
   return {x:Math.round(person.x*40)/40,z:Math.round(person.z*40)/40};
 }
 export function features(earlier,now){
-  return [now.x/7,(now.z-crossing)/.3,(now.x-earlier.x)/.35];
+  return [now.x/7,(now.z-crossing)/4.5,(now.x-earlier.x)/.35,(now.z-earlier.z)/.35];
 }
 export const leadInput=seconds=>[seconds,seconds*seconds,1];
