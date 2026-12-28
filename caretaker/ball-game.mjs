@@ -1,4 +1,4 @@
-import {boundaries,available,rectangle,crate,distance,clamp,orb,radius,drift,bounce,tile} from './arena.mjs';
+import {boundaries,dragBall,available,rectangle,crate,distance,clamp,orb,radius,drift,bounce,tile} from './arena.mjs';
 import {random} from './dynamics.mjs';
 import {sense} from './instruments.mjs';
 import {reach} from './cargo.mjs';
@@ -229,6 +229,7 @@ export function ballGame(layout,seed=layout.epoch){
   signal=watch(sense(room,bot,boxes,person,ball));
   return {step,frame,drop,near,
     hold(p){
+      if(hold)p=dragBall(room,ball,p);
       if(!available(room,p,radius-.001))return false;
       hold=true;quiet=0;ball=orb(p.x,p.z);return true;
     },

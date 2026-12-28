@@ -2,8 +2,8 @@ import {flick} from './throw.mjs';
 import {T,V,group,ring,ball,cyl,pi,aura} from '../src/kit.js';
 const $=id=>document.getElementById(id);
 function write(id,s){const node=$(id);if(node.textContent!==s)node.textContent=s}
-const events={kick:'Inspector kicked it',floor:'Ground bounce',wall:'Wall rebound',box:'Box impact',top:'Landed on a box',truck:'Truck contact',drop:'Ceiling drop'};
-const cue={kick:'miss',floor:'boop',wall:'box',box:'box',top:'place',truck:'miss',drop:'latch'};
+const events={kick:'Inspector kicked it',floor:'Ground bounce',wall:'Wall rebound',rack:'Shelf rebound',box:'Box impact',top:'Landed on a box',truck:'Truck contact',drop:'Ceiling drop'};
+const cue={kick:'miss',floor:'boop',wall:'box',rack:'box',box:'box',top:'place',truck:'miss',drop:'latch'};
 const cm=v=>Math.round(100*v)+' cm';
 function chart(rows){
   const c=$('orbGraph'),ctx=c.getContext('2d'),w=c.width,h=c.height;
@@ -160,6 +160,7 @@ export function ballView(scene,objects,grid){
       const v=pointer?.swipe?.velocity(performance.now());
       return v&&Math.hypot(v.x,v.z)>.12?'Throw · '+Math.hypot(v.x,v.z).toFixed(1)+' m/s':'Release to drop';
     }
+    if(f.age<1&&f.event==='rack')return events.rack;
     if(f.pose.walk.worker.intercept)return 'Lining up a kick';
     if(f.age<1&&f.event)return f.event==='drop'&&Math.hypot(f.ball.vx,f.ball.vz)>.5?'Ball in flight':events[f.event];
     if(f.quiet>.5)return 'Drops again in '+Math.max(1,Math.ceil(60-f.quiet))+' s';

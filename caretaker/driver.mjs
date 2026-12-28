@@ -1,6 +1,6 @@
 // The controller receives instrument readings, including the fork switch,
 // with no access to layout, friction, inspector plans or future contacts.
-import {clamp,tile,distance} from './arena.mjs';
+import {clamp,tile,distance,walls as wallTiles,rack} from './arena.mjs';
 import {forecast} from './flight.mjs';
 import {predictWalk} from './walker-model.mjs';
 import {dispatchCargo} from './cargo.mjs';
@@ -14,15 +14,14 @@ function updateMap(view,memory){
     memory.low=Math.min(memory.low,...walls.map(w=>w.z));
     memory.high=Math.max(memory.high,...walls.map(w=>w.z));
   }
-  const {edge,low,high}=memory,fixed=[tile(-edge-.2,-20,.4,20),tile(edge+.2,-20,.4,20),
-    tile(0,low-.2,20,.4),tile(0,high+.2,20,.4)];
+  const {edge,low,high}=memory,fixed=wallTiles(edge,low,high);
   for(let i=4;i<9;i++){
     const key='station'+i,p=points[key],q=points[key+'R'];
     if(p&&(q||i===4)){
       memory.stations[i]={...p,i,yaw:q?Math.atan2(p.z-q.z,q.x-p.x):0,deck:q?p.y-2.84:.62};
     }
     const r=memory.stations[i];
-    if(r)fixed.push(tile(r.x,r.z,i===4?1.54:2.8,1.6,r.yaw,r.y));
+    if(r)fixed.push(i===4?tile(r.x,r.z,1.52,1.57,r.yaw,r.y):rack(r.x,r.z,r.yaw,r.deck));
   }
   for(let i=0;i<7;i++){
     const tag='crate'+i,c=points[tag],e=points[tag+'R'],old=memory.boxes[i];

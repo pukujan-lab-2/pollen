@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {trajectory} from '../caretaker/flight.mjs';
+import {forecast,trajectory} from '../caretaker/flight.mjs';
 import {orb,radius,bounce,drift,boundaries,distance} from '../caretaker/arena.mjs';
 import {flick} from '../caretaker/throw.mjs';
 import {driver} from '../caretaker/driver.mjs';
@@ -42,6 +42,52 @@ test('a low ball pushes a carton, a high one clears it, and walls and floor refl
     return r.x;
   };
   assert.ok(roll(.67)>roll(1.23));
+});
+
+test('ceiling-height throws reflect off angled rack faces, posts and walls',()=>{
+  for(let i=0;i<50;i++){
+    const rm=boundaries(shiftFor(6001990+i));
+    for(const r of rm.fixed.slice(5)){
+      const c=Math.cos(r.yaw),s=Math.sin(r.yaw);
+      for(const across of [0,1.32,-1.32,1.49,-1.49]){
+        const b=orb(r.x+s*1.15+c*across,r.z+c*1.15-s*across,-s*6.5,-c*6.5);
+        let event;
+        for(let j=0;j<6&&!event;j++)event=bounce(b,dt,rm,[],1);
+        assert.equal(event,'rack');
+        assert.ok(b.vx*s+b.vz*c>4.9);
+        assert.ok((b.x-r.x)*s+(b.z-r.z)*c>=r.d+radius);
+      }
+    }
+  }
+  const b=orb(room.edge-.32,-19,6.6,0);
+  assert.equal(bounce(b,dt,room,[],1),'wall');
+  assert.ok(b.vx<0&&b.x<room.edge-radius);
+});
+
+test('a single drag across a rack stops on the near face and releases into a rebound',()=>{
+  const r=room.fixed[5],c=Math.cos(r.yaw),s=Math.sin(r.yaw);
+  const pos=d=>({x:r.x+s*d,z:r.z+c*d});
+  const g=ballGame(layout,7);
+  assert.ok(g.hold(pos(3)));
+  assert.ok(g.hold(pos(-1.45)));
+  assert.ok(distance(g.frame().ball,pos(r.d+radius))<.001);
+  g.release({x:-s*6.6,z:-c*6.6});
+  const f=g.step(.1);
+  assert.equal(f.event,'rack');
+  assert.ok(distance(f.ball,r)>1.48);
+});
+
+test('both forecasts turn back at the measured shelf without crossing its face',()=>{
+  const r=room.fixed[5],c=Math.cos(r.yaw),s=Math.sin(r.yaw);
+  const samples=[3,2.5,2].map(d=>orb(r.x+s*d,r.z+c*d,0,0,radius));
+  const view=driver()(sense(room,bot,[],person,samples.at(-1)));
+  assert.ok(view.map.racks.some(o=>distance(o,r)<.02));
+  for(const physics of [false,true]){
+    const path=forecast(samples,view.map,physics);
+    const gaps=path.slice(0,7).map(b=>(b.x-r.x)*s+(b.z-r.z)*c-r.d-radius);
+    assert.ok(Math.min(...gaps)>-.02&&Math.min(...gaps)<.14);
+    assert.ok(gaps[0]>gaps[1]&&gaps[6]>gaps[2]+.6);
+  }
 });
 
 test('a crate cuts the ball track, including unscored forecasts, until reacquisition',()=>{

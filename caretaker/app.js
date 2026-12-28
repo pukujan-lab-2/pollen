@@ -190,7 +190,7 @@ function roomInfo(){
     const hatch=lift?.phase==='ready'?'Open':lift?'Locked':'Empty';
     detail=`<div class="formulas"><div>Forklift<b>${lift?labels[lift.phase]:'Parked'}</b></div>
       <div>Shipment<b>${lift?lift.part+' · Bay '+lift.bay:s.hand?.box?s.hand.part+' with Pip':'None'}</b></div>
-      <div>Pickup hatch<b>${hatch}</b></div></div><a class="forkLink" href="/forklift">Watch JEPA trials ↗</a>`;
+      <div>Pickup hatch<b>${hatch}</b></div></div><a class="forkLink" href="/forklift#trials">Watch JEPA trials ↗</a>`;
   }
   html('detail',detail);
   txt('tracking','Pip at '+coord(s.pos)+' · '+(s.gear?'Backpack':'No backpack')+' · '+(s.hand?.part??s.hand?.tool??'No cargo'));

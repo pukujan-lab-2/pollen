@@ -12,7 +12,7 @@ const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 const write=(el,s)=>{if(el.textContent!==s)el.textContent=s};
 const clock=ms=>[Math.floor(ms/60000),Math.floor(ms/1000)%60].map(n=>String(n).padStart(2,'0')).join(':');
 const period=trialSeconds*1000;
-const modelURL='/fork-model.js?v=throw1';
+const modelURL='/fork-model.js?v=bounce2';
 const rowsFor=book=>book.runs.map(row=>({...row,bay:book.bay}));
 function tile(grid,click){
   const el=document.createElement('button');
@@ -41,7 +41,6 @@ export async function showReplay(sound){
   const grid=$('roomsGrid'),canvas=$('stage'),summary=$('trialSummary');
   $('replay').hidden=$('backToLab').hidden=false;
   document.querySelector('.brand').onclick=()=>location.assign('/');
-  canvas.setAttribute('aria-label','JEPA warehouse trials. Choose a room to follow its forklift.');
   const gl=new T.WebGLRenderer({canvas,antialias:true,alpha:true});
   gl.setClearColor(0,0);gl.autoClear=false;
   const scene=new T.Scene(),sun=new T.DirectionalLight(0xfff8e4,2.38);
@@ -85,7 +84,7 @@ export async function showReplay(sound){
   });
   function loadModel(){
     loading??=import(modelURL).then(m=>engine=m).catch(()=>{
-      write($('taskLine'),'The model didn’t load. Move a box to retry.');loading=null;
+      write($('taskLine'),'The model didn’t load. Tap Drop ball to retry.');loading=null;
     });
     return loading;
   }
@@ -120,11 +119,14 @@ export async function showReplay(sound){
     $('undoCrate').hidden=!focus||inside||!undo;
     $('ballReport').hidden=!game;
     $('reading').hidden=$('trialRows').hidden=!!game;
+    canvas.setAttribute('aria-label',game?'Warehouse sensor run. Flick the ball to throw it.':'JEPA warehouse trials. Choose a room to follow its forklift.');
     $('dropBall').setAttribute('aria-pressed',!!game);
+    $('dropBall').querySelector('span').textContent=game?'Drop again':'Drop ball';
+    $('dropBall').title=game?'Drop the ball again near the inspector':'Start a private run with the ball';
     $('trialSummary').querySelector('h2').textContent=game?'Sensor report':'Trial report';
     $('reportToggle').querySelector('span').textContent=game?'Sensor report':'Trial report';
     $('reportToggle').title=game?'Sensor report':'Trial report';
-    title.textContent=game?'Ball drop':'JEPA simulation';
+    title.textContent=game?'JEPA ball test':'JEPA simulation';
     $('pathKey').firstElementChild.textContent=game?'Ball in 3 s':'Inspector in 1 s';
     $('replay').classList.toggle('ballTest',!!game);
     for(const btn of document.querySelectorAll('[data-direction]'))btn.setAttribute('aria-pressed',inside&&+btn.dataset.direction===direction);
@@ -178,10 +180,10 @@ export async function showReplay(sound){
     editing=false;reset();current=local??live;sync();
   }
   $('allTrials').onclick=all;
-  $('dropBall').onclick=async()=>{
-    if(!current)return;
-    if(game){game.drop();return}
-    const btn=$('dropBall');btn.disabled=true;
+  async function startBall(){
+    const btn=$('dropBall');
+    if(!current||game||btn.disabled)return;
+    btn.disabled=true;
     try{
       if(!await loadModel())return;
       const layout=pending??current.layout;
@@ -192,7 +194,8 @@ export async function showReplay(sound){
       air=game.frame();practice={...layout,debris:air.boxes};latest=performance.now();
       orb.start(game);sync();
     }finally{btn.disabled=false}
-  };
+  }
+  $('dropBall').onclick=()=>game?game.drop():startBall();
   $('undoCrate').onclick=()=>{
     if(!undo||!current)return;
     const next={...(game?practice:current.layout),debris:structuredClone(undo)};
@@ -243,7 +246,9 @@ export async function showReplay(sound){
       if(!await loadModel())return;
       const bay=current.bay,layout=engine.shiftFor(current.layout.epoch+1),book=engine.batch(layout,bay);
       local={layout,book,bay,rows:rowsFor(book),start:now()+4750};
-      editor.previous(null);all();
+      const keepBall=!!game;
+      all();
+      if(keepBall)await startBall();
     }finally{btn.disabled=false}
   };
   $('editFloor').onclick=()=>{
@@ -276,6 +281,9 @@ export async function showReplay(sound){
       if(!local&&!held){
         const before=current;current=live;
         if(before?.key!==current.key||before?.selected?.number!==live.selected?.number||before?.loaded?.number!==live.loaded?.number)sync();
+        // Start on the first usable layout, including after a pending response.
+        // Polling must never pull someone out of a replay they selected.
+        if(!before&&location.hash!=='#trials')await startBall();
       }
       $('offline').hidden=true;
     }catch{$('offline').hidden=false}
@@ -405,7 +413,10 @@ export async function showReplay(sound){
       if(!summary.hidden&&t-readAt>100){track(pose);readAt=t}
     }
   }
+  if(location.hash!=='#trials')loadModel();
   sync();requestAnimationFrame(render);await poll();
-  function openBall(){if(location.hash==='#ball'&&current&&!game)$('dropBall').click()}
-  addEventListener('hashchange',openBall);openBall();
+  addEventListener('hashchange',()=>{
+    if(location.hash==='#trials')all();
+    else if(location.hash==='#ball')startBall();
+  });
 }

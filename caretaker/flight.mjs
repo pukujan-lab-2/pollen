@@ -55,11 +55,17 @@ export function forecast(samples,map,physics=false){
       const dy=(target-body.y)/4;
       // The net forecasts free motion, including ground rebounds. Evaluate
       // impacts on the measured map and integrate the rebound independently.
-      for(let j=0;j<4&&!hit;j++){
-        const y=body.y;
+      for(let j=0;j<4;j++){
+        if(hit){
+          // Finish the rest of this sample after an early impact.
+          bounce(body,dt/4,map,boxes,1);
+          drift(boxes,dt/4,map,1);
+          continue;
+        }
+        const {x,y,z}=body;
         body.x+=ux*step/4;body.z+=uz*step/4;body.y+=dy;
         drift(boxes,dt/4,map,1);
-        for(const r of map.fixed)hit=!!impact(body,r,null,y)||hit;
+        for(const r of map.fixed)hit=!!impact(body,r,null,y,x,z)||hit;
         for(const box of boxes)hit=!!impact(body,crate(box),box,y)||hit;
       }
     }
