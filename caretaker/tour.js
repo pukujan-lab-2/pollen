@@ -4,12 +4,12 @@ const $=id=>document.getElementById(id);
 const slides=[
   ['Meet Pip','Pip takes care of a shared greenhouse. Follow the robot on its rounds or explore the lab while it sleeps.'],
   ['Give Pip a problem','When the lab is free, choose New experiment. Pick a problem and a fix. Pip sees the clues and has to figure out which tool to build.'],
-  ['Watch the supply run','If a shelf runs out, Pip uses a forklift. The blue twin predicts the pickup before the yellow truck tries it. You can replay a pickup anytime.']
+  ['Watch the supply run','The blue room rehearses ten routes without using supplies. The yellow forklift follows one checked route and delivers a box for Pip to collect.']
 ];
 const replaySlides=[
-  ['Can the forks line up?','The blue forklift shows where a small model expects the forks to stop. The yellow one tests the same move in a physics simulation.'],
-  ['Try the same shelf twice','Run the pickup, then try coasting. The starting position stays the same. Watch how the gap changes when you let go of the brake.'],
-  ['Read the numbers','The target is zero on each axis. X is side to side, Y is the gap and Z is height. Tap Fork camera to see the two images used for the forecast.']
+  ['Which route works?','These are replays of the same warehouse. Each truck tries a different route around the fallen boxes. Tap a room and pick a camera. The minimap shows where you’re looking.'],
+  ['How close is too close?','JEPA predicts the gap to the nearest fallen box. The simulator measures it. Pip needs at least 16 cm, a clean pickup, a delivery and a parked truck. Open Trial report to compare all ten.'],
+  ['Change the outcome','Choose Move a box and block a path that worked. Your browser tests ten routes again before the truck sets off. Pip’s shared warehouse stays the same.']
 ];
 export function tour(replay,camera){
   const steps=replay?replaySlides:slides,key='pollen.intro.1',panel=$('introTour');

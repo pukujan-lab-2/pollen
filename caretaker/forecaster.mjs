@@ -21,8 +21,9 @@ function layers(pairs){
     return input;
   };
 }
-const encode=layers(net.encoder),predict=layers(net.predictor),decode=layers(net.probe);
-export function forecaster(previous,current){
+export function predictor(model){
+ const encode=layers(model.encoder),predict=layers(model.predictor),decode=layers(model.probe);
+ return function(previous,current){
   const p=encode(previous).slice(),c=encode(current).slice();
   const inp=[...c,...c.map((v,i)=>4*(v-p[i])),0,0,0],poly=new Float64Array(14);
   return action=>{
@@ -34,6 +35,8 @@ export function forecaster(previous,current){
     return Array.from(decode(poly));
   };
 }
+}
+export const forecaster=predictor(net);
 export function cost([x,y,z]){return x*x+(y+.5)**2*.79+z*z}
 export function rank(images,gain=1){
   const project=forecaster(...images.map(markers));

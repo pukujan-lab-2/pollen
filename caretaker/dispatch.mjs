@@ -1,12 +1,14 @@
 import {rank,modelVersion} from './forecaster.mjs';
 import {observe} from './optics.mjs';
-import {approach,layoutFor,advance,verdict} from './dynamics.mjs';
+import {approach,layoutFor,advance,verdict,shiftFor,layoutPeriod} from './dynamics.mjs';
 import {bays} from './fulfillment.mjs';
 
 export function syncLayout(s,ms){
   if(s.lift||s.job?.type==='dispatch')return;
-  const epoch=Math.floor(ms/1800000);
-  if(s.layout?.epoch!==epoch)s.layout=layoutFor(epoch);
+  const epoch=Math.floor(ms/layoutPeriod);
+  if(s.layout?.epoch!==epoch||!s.layout.debris){
+    s.layout={...shiftFor(epoch),changed:ms};
+  }
 }
 export function propose(layout,bay,attempt=0){
   const sim=approach(layout,bay,attempt);
@@ -23,7 +25,11 @@ export function lock(layout,bay,attempt=0,choice){
   const {sim,options}=propose(layout,bay,attempt);
   const pick=choice==null?options[0]:options.slice(0,3).find(o=>o.id===choice);
   if(!pick)throw Error('Unknown approach setting');
-  return {model:modelVersion,epoch:layout.epoch,attempt,sim,id:pick.id,action:pick.action,
+  return setting(layout,bay,attempt,sim,pick);
+}
+function setting(layout,bay,attempt,sim,pick){
+  const angle=layout.angle?.['ABCD'.indexOf(bay)]??0;
+  return {model:modelVersion,epoch:layout.epoch,attempt,angle,rackX:layout.rackX?.['ABCD'.indexOf(bay)],sim,id:pick.id,action:pick.action,
     predicted:pick.predicted,height:layout.height['ABCD'.indexOf(bay)],width:layout.width};
 }
 // Called after the approach clock expires. No predicted value enters the physics.

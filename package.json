@@ -8,6 +8,8 @@
     "test:caretaker": "node --test caretaker/test.mjs",
     "build": "node deploy/build-client.mjs",
     "test:public": "node deploy/test-public.mjs",
+    "preview:audience": "node tools/audience-preview.mjs",
+    "test:audience": "node --test tools/audience.test.mjs",
     "evaluate": "node forklift/evaluate.mjs"
   },
   "dependencies": {

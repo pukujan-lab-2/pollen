@@ -1,0 +1,88 @@
+import {T,V,pi} from '../src/kit.js';
+import {waypoints} from './fulfillment.mjs';
+
+const $=id=>document.getElementById(id);
+const colors={box:'#ffb05e',rack:'#74dbff',load:'#67ffcb',cart:'#ffe987'};
+const signs=[-1,1],point=V(),clip=new T.Matrix4(),screen=new T.Matrix4();
+const limit=(x,a,b)=>Math.max(a,Math.min(x,b));
+
+// The labels project the 3D meshes for viewers only. They do not generate
+// model observations. The minimap stays north-up as the selected camera turns.
+export function truckHUD(objects){
+  const canvas=$('miniMap'),ctx=canvas.getContext('2d'),panel=$('objectBoxes');
+  const tags=objects.map(o=>{
+    const el=document.createElement('div'),label=document.createElement('span');
+    el.className='objectMark';el.style.setProperty('--hue',colors[o.kind]);
+    el.append(label);panel.append(el);return {el,label};
+  });
+  function minimap(p,row,direction,angle){
+    ctx.resetTransform();ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.translate(156,139);ctx.scale(16.5,16.5);ctx.translate(0,19);
+    ctx.strokeStyle='#425b75';ctx.lineWidth=.09;
+    ctx.strokeRect(-8.4,-26.5,16.8,15);
+    for(const o of objects){
+      const {node,kind,bay}=o;
+      if(!node.visible||kind==='load')continue;
+      ctx.save();ctx.translate(node.position.x,node.position.z);ctx.rotate(-node.rotation.y);
+      ctx.fillStyle=kind==='rack'&&bay!==row.bay?'#597692':colors[kind];
+      const [w,,d]=o.size;ctx.fillRect(-w/2,-d/2,w,d);ctx.restore();
+    }
+    ctx.beginPath();ctx.moveTo(0,-14.7);
+    for(const [x,z] of waypoints(row.trial))ctx.lineTo(x,z);
+    ctx.strokeStyle='#69ffe8';ctx.lineWidth=.16;ctx.setLineDash([.32,.23]);ctx.stroke();ctx.setLineDash([]);
+    ctx.translate(p.x,p.z);
+    if(direction!=null){
+      const a=pi/2-p.yaw-direction*pi/2;
+      ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,5.1,a-angle,a+angle);
+      ctx.closePath();ctx.fillStyle='#5bd4ff58';ctx.fill();
+      ctx.strokeStyle='#83dcff';ctx.lineWidth=.08;ctx.stroke();
+    }
+    ctx.rotate(-p.yaw);
+    ctx.fillStyle='white';ctx.beginPath();ctx.moveTo(0,1);
+    ctx.lineTo(-.74,-.65);ctx.lineTo(0,-.38);ctx.lineTo(.74,-.65);ctx.closePath();ctx.fill();
+  }
+  return (camera,rect,pose,row,direction,enabled)=>{
+    const {width:w,height:h}=rect;
+    const half=Math.atan(Math.tan((camera.fov??0)*pi/360)*w/h);
+    minimap(pose,row,direction,half);
+    panel.hidden=!enabled;if(!enabled)return;
+    screen.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    const occupied=[];
+    const loaded=['lift','carry'].includes(pose.phase)||pose.phase==='lower'&&pose.z<-13;
+    for(let i=0;i<objects.length;i++){
+      const o=objects[i],{el,label}=tags[i],{node,kind,size}=o;
+      if(!node.visible||o.bay&&o.bay!==row.bay||kind==='load'&&!loaded||
+          kind==='rack'&&(loaded||['belt','ready','park','lower'].includes(pose.phase))){
+        el.hidden=true;continue;
+      }
+      clip.multiplyMatrices(screen,node.matrixWorld);
+      let l=w,t=h,r=0,b=0;
+      for(const sx of signs)for(const sy of signs)for(const sz of signs){
+        point.set(sx*size[0]/2,(o.y??0)+sy*size[1]/2,sz*size[2]/2).applyMatrix4(clip);
+        if(point.z< -1||point.z>1)continue;
+        const u=(1+point.x)*w/2,v=(1-point.y)*h/2;
+        l=Math.min(l,u);r=Math.max(r,u);t=Math.min(t,v);b=Math.max(b,v);
+      }
+      l=Math.max(4,l);r=Math.min(w-4,r);t=Math.max(4,t);b=Math.min(h-4,b);
+      if(r-l<9||b-t<7||(r-l)*(b-t)>w*h*.66){el.hidden=true;continue}
+      if(w<520&&b>h-55&&l<140)b=h-55;
+      if(t>=b){el.hidden=true;continue}
+      el.hidden=false;
+      const x=Math.round(l),y=Math.round(t);
+      el.style.transform='translate3d('+x+'px,'+y+'px,0)';
+      el.style.width=Math.round(r-l)+'px';el.style.height=Math.round(b-t)+'px';
+      const distance=Math.hypot(pose.x-node.position.x,pose.z-node.position.z);
+      const text=o.name+' · '+(kind==='load'?Math.round(pose.h*100)+' cm up':distance.toFixed(1)+' m');
+      if(label.textContent!==text)label.textContent=text;
+      const lw=w<500?92:108;
+      const left=limit((l+r-lw)/2,6,w-lw-6);
+      const top=[t-21,b+3,t+3].find(v=>v>=(w<640?84:52)&&v<h-40&&
+        !(v>h-150&&left+lw>w-154)&&!occupied.some(a=>Math.abs(a.left-left)<lw&&Math.abs(a.top-v)<22));
+      label.hidden=top==null;
+      if(top!=null){
+        occupied.push({left,top});
+        label.style.left=Math.round(left-x-1)+'px';label.style.top=Math.round(top-y-1)+'px';
+      }
+    }
+  };
+}

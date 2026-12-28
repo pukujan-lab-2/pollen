@@ -3,8 +3,8 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- page metadata -->
 <link rel="icon" type="image/svg+xml" href="/pollen.svg">
-<link rel="stylesheet" href="/style.css?v=seo1">
-<script defer src="/app.js?v=seo1"></script></head>
+<link rel="stylesheet" href="/style.css?v=aisle1">
+<script defer src="/app.js?v=aisle1"></script></head>
 <body data-mode="map">
 <main id="lab">
   <section id="aboutPollen" aria-label="About this simulation">
@@ -22,9 +22,9 @@
   </div>
   <button id="tankToggle" popovertarget="tank" title="Watch the greenhouse" aria-label="Watch the greenhouse" hidden><canvas id="hazardIcon" width="128" height="128" aria-hidden="true"></canvas><i data-icon="plant"></i></button>
   <div id="levels" role="group" aria-label="Supplies remaining"></div>
-  <div id="tank" data-nosnippet popover="auto" role="region" aria-labelledby="tankName">
+  <div id="tank" data-nosnippet popover="manual" role="region" aria-labelledby="tankName" tabindex="0" title="Drag to move. Tap outside to close.">
     <canvas id="tankArt" width="850" height="340"></canvas>
-    <span id="tankName"></span>
+    <span id="tankName"></span><span id="grip" aria-hidden="true"><i data-icon="move"></i></span>
   </div>
   <div id="bubble" data-nosnippet>
     <div id="history" aria-hidden="true"></div>
@@ -33,6 +33,7 @@
   </div>
   <header>
     <button class="brand" data-camera="0" aria-label="Pollen home"><svg viewBox="0 0 50 50" id="mark" aria-hidden="true"></svg><span>pollen</span></button>
+    <a class="glass" id="tryJepa" href="/forklift"><i data-icon="video"></i>Try JEPA</a>
     <div id="viewBar" class="glass">
       <button id="map" data-camera="0" aria-pressed="true"><i data-icon="map"></i><span id="mapText">Lab map</span></button>
       <button id="follow" data-camera="-1" aria-pressed="false"><i data-icon="bot"></i>Follow Pip</button>
@@ -48,35 +49,45 @@
   <section id="introTour" class="glass" aria-labelledby="introTitle" hidden>
     <div class="row"><div id="introFace"></div><small id="introCount"></small><button id="introSkip">Skip tour</button></div>
     <div aria-live="polite"><h2 id="introTitle"></h2><p id="introCopy"></p></div>
-    <div class="row"><button id="introPrevious">Back</button><a id="introLink" href="/forklift" hidden>Try a pickup</a><button id="introNext">Next</button></div>
+    <div class="row"><button id="introPrevious">Back</button><a id="introLink" href="/forklift" hidden>Try JEPA</a><button id="introNext">Next</button></div>
   </section>
+  <a id="simPin" href="/forklift" aria-label="Open the JEPA room cameras" hidden><i data-icon="video"></i>JEPA</a>
   <a id="forkMeter" class="glass" href="/forklift" hidden></a>
   <div id="replay" hidden>
     <section id="mission">
-      <h2 class="labHeading">Will the forks line up?</h2>
-      <p id="taskLine">Watch the forecast, then test the same move.</p>
+      <h2>JEPA simulation</h2>
+      <p id="taskLine" aria-live="polite">Checking the warehouse…</p>
     </section>
-    <div id="twinPane" class="forkPane">
-      <span class="forkLabel"><i></i>JEPA forecast</span>
-      <div id="forecastStats" class="readings"></div>
+    <div id="roomsGrid" aria-label="Simulation cameras"></div>
+    <div id="truckHUD" hidden>
+      <div id="objectBoxes" aria-hidden="true"></div>
+      <div id="cameraStrip" aria-label="Forklift cameras" role="group">
+        <button data-direction="0" aria-pressed="false">Front</button>
+        <button data-direction="1" aria-pressed="false">Left</button>
+        <button data-direction="-1" aria-pressed="false">Right</button>
+        <button data-direction="2" aria-pressed="false">Rear</button>
+        <button id="trackObjects" aria-label="Simulation labels" title="Show simulated object positions and distance from the truck" aria-pressed="true"><i data-icon="optics"></i><span>Labels</span></button>
+      </div>
+      <canvas id="miniMap" width="312" height="278" aria-label="Warehouse minimap with truck, boxes, route and camera direction"></canvas>
     </div>
-    <div id="truckPane" class="forkPane">
-      <span class="forkLabel"><i></i>Simulated pickup</span>
-      <div id="actualStats" class="readings"></div>
+    <div id="simStatus">
+      <button id="restoreLive" hidden><i data-icon="reset"></i>Back to live</button>
+      <span id="simClock"></span><span id="bayLabel"></span>
     </div>
     <div id="forkBar" class="glass">
-      <label><span>Height</span><select id="shelf" aria-label="Shelf"></select></label>
-      <label><span>Move</span><select id="movement" aria-label="Move"><option>JEPA pick</option><option>Coast</option><option>Runner-up</option></select></label>
-      <button id="opticToggle" popovertarget="optics" title="Fork camera" aria-label="Fork camera"><i data-icon="optics"></i><span>Fork camera</span></button>
-      <button id="goTruck"><i data-icon="play"></i><span id="goLabel">Run pickup</span></button>
+      <button id="allTrials" hidden><i data-icon="grid"></i>All rooms</button>
+      <button id="forkCam" title="Switch between the cab and overhead view" aria-pressed="false" hidden><i data-icon="video"></i><span>Fork view</span></button>
+      <button id="reportToggle" title="Trial report" aria-controls="trialSummary" aria-expanded="false"><i data-icon="report"></i><span>Trial report</span></button>
+      <button id="changeLayout" title="Try a different layout in your own copy"><i data-icon="reset"></i><span>Next layout</span></button>
+      <button id="editFloor" title="Move boxes on your own copy"><i data-icon="move"></i><span>Move a box</span></button>
+      <button id="blockRoute" hidden>Block route</button>
+      <button id="cancelEdit" hidden>Cancel</button>
+      <button id="applyMove" hidden><i data-icon="play"></i>Test 10 routes</button>
     </div>
-    <section id="optics" class="glass" popover="auto" aria-label="Fork camera">
-      <div class="row"><h2>Fork camera</h2><button popovertarget="optics" aria-label="Close camera" class="icon"><i data-icon="x"></i></button></div>
-      <canvas id="frames" width="600" height="200"></canvas>
-      <div class="row"><small>150 ms earlier</small><small>At the start</small></div>
-      <p>The two bright dots are shelf markers. The model uses their movement to compare 125 ways to steer, brake and lift in the next half second.</p>
-      <p id="command"></p>
-    </section>
+    <aside id="trialSummary" class="glass" aria-label="Trial report" hidden>
+      <div class="row"><h2>Trial report</h2><button id="dismissReport" aria-label="Close trial report" class="icon"><i data-icon="x"></i></button></div>
+      <div id="trialRows"></div><div id="reading"></div>
+    </aside>
   </div>
   <div id="tools" class="glass">
     <button class="icon" data-camera="0" aria-label="Reset view" title="Reset view"><i data-icon="center"></i></button><hr>
@@ -116,10 +127,22 @@
     <div id="scene"><canvas width="850" height="340" id="animation" aria-label="Animated greenhouse scene"></canvas><span id="camera">Scene preview</span></div>
     <form id="setup">
       <div class="fields">
-        <label>What happens?<input id="hazard" list="examples" value="Giant goldfish" required maxlength="42" autocomplete="off" minlength="2"></label>
-        <datalist id="examples"><option>Giant goldfish</option><option>Water leak</option><option>Escaped fireflies</option><option>Arctic wind</option><option>Hungry raccoon</option><option>Midnight blackout</option><option>Scorching sun</option></datalist>
-        <label>What will stop it?<input id="remedy" list="remedies" value="Water blaster" required maxlength="42" autocomplete="off" minlength="2"></label>
-        <datalist id="remedies"></datalist>
+        <div class="combo">
+          <label for="hazard">What happens?</label>
+          <div class="comboBox">
+            <input id="hazard" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="examples" value="Giant goldfish" required maxlength="42" autocomplete="off" minlength="2">
+            <button type="button" aria-label="Show challenges" aria-expanded="false" aria-controls="examples" aria-haspopup="listbox"><i data-icon="up"></i></button>
+          </div>
+          <div id="examples" role="listbox" aria-label="Suggested challenges" popover="manual"></div>
+        </div>
+        <div class="combo">
+          <label for="remedy">What will stop it?</label>
+          <div class="comboBox">
+            <input id="remedy" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="remedies" value="Water blaster" required maxlength="42" autocomplete="off" minlength="2">
+            <button type="button" aria-label="Show fixes" aria-expanded="false" aria-controls="remedies" aria-haspopup="listbox"><i data-icon="up"></i></button>
+          </div>
+          <div id="remedies" role="listbox" aria-label="Suggested fixes" popover="manual"></div>
+        </div>
       </div>
       <details id="ingredients"><summary><span><i data-icon="parts"></i>Recipe</span><span id="choice">Changes hourly</span></summary>
         <p>Choose up to four parts for a fixed recipe. Leave them empty for an hourly change.</p>
@@ -141,7 +164,6 @@
   </aside>
   <div id="reviewStatus" role="status" hidden>Checking a new experiment…</div>
   <div id="notice" data-nosnippet role="status"></div>
-  <div id="shared" data-nosnippet title="Everyone sees one live experiment. Your camera is private."></div>
   <div id="offline" data-nosnippet role="status" hidden>Reconnecting to the lab…</div>
 </main>
 <dialog id="panel" data-nosnippet>

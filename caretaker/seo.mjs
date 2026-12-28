@@ -2,20 +2,20 @@
 // prompts, journal entries or viewer-supplied text enter this template.
 const pages={
   '/':{
-    title:'Pollen | Live AI Greenhouse Simulation',
-    heading:'Pip’s live AI greenhouse',
-    description:'Give Pip a greenhouse problem and watch the AI robot diagnose it, gather supplies and build a tool in a shared 3D simulation.',
-    story:'A pipe is leaking. Can Pip figure out which tool will save the plants? Start a new experiment when the lab is free, or follow the repair already underway. Everyone watches the same robot at work.',
+    title:'Test an LLM in a Live 3D Greenhouse | Pollen',
+    heading:'Can an LLM keep a greenhouse alive?',
+    description:'Test an LLM by giving Pip a greenhouse emergency. Watch the robot choose tools and gather supplies, then try a JEPA prediction model in the forklift lab.',
+    story:'A pipe is leaking. Can Pip’s language model figure out which tool will save the plants? Start a new experiment when the lab is free, or follow the repair already underway. Everyone watches the same robot at work.',
     image:'greenhouse',alt:'Pip, a small white robot, beside three rows of plants in the Pollen greenhouse.',
     link:'Explore the JEPA forklift simulation',other:'/forklift'
   },
   '/forklift':{
-    title:'JEPA Forklift Simulator | Pollen Robotics Lab',
-    heading:'Can JEPA predict a forklift pickup?',
-    description:'Compare a JEPA world model’s prediction with a simulated forklift pickup. Try three shelf setups and see how braking, steering and lifting affect the result.',
-    story:'The blue forklift shows where the model expects the forks to stop. The yellow forklift tests the move in a physics simulation. Choose a shelf and run a pickup to see whether the forks line up with the box.',
-    image:'forklift',alt:'The blue forklift shows the JEPA prediction beside a yellow forklift trying the pickup on the same shelf.',
-    link:'Visit Pip’s live greenhouse',other:'/'
+    title:'Test a JEPA Prediction Model in a 3D Forklift Lab | Pollen',
+    heading:'Can JEPA predict which forklift route will work?',
+    description:'Test a JEPA prediction model in a 3D warehouse. Move a box into the aisle and compare predicted clearance with the forklift’s measured path across ten trials.',
+    story:'A fallen box blocks the aisle. Watch four forklifts try different routes. The JEPA models predict how much room the forklift has and where the forks will stop. Open a trial report to see how close the predictions came.',
+    image:'forklift',alt:'Pollen’s forklift camera shows three fallen boxes and a trial report comparing JEPA’s predicted clearance with the simulator’s measurement.',
+    link:'Test an LLM in Pip’s greenhouse',other:'/'
   }
 };
 const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');

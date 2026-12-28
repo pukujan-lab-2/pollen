@@ -31,7 +31,7 @@ export function feed(snapshot){
   function publish(){
     if(!clients.size)return;
     // Detach nested state from the mutable simulator exactly once per update.
-    const state={...snapshot(),viewers:clients.size,frame:++serial};
+    const state={...snapshot(),frame:++serial};
     const current=JSON.parse(JSON.stringify({...state,move:compressMove(state.move)}));
     const delta=last?event({delta:changes(last,current)}):null;
     full=event(current);last=current;legacy=null;

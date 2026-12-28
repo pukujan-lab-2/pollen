@@ -1,0 +1,94 @@
+import {group,box,ring,cyl,batch,pi,chrome,mark} from '../src/kit.js';
+import {waypoints} from './fulfillment.mjs';
+
+const clamp=n=>Math.min(1,Math.max(0,n));
+const ease=n=>{const k=clamp(n);return k*k*(3-2*k)};
+const dark='#10253a',orange='#fb7536';
+function stripedBox(p){
+  const g=group(p);
+  box(g,0,0,0,.90,.82,.83,orange,.048);
+  for(const s of [-1,1]){
+    box(g,s*.32,0,0,.085,.84,.85,dark);
+    box(g,0,0,s*.42,.34,.32,.024,'!#ffdfa3');
+    box(g,0,0,s*.437,.05,.16,.012,dark);
+  }
+  box(g,0,.423,0,.86,.019,.095,'!#ffd890');
+  box(g,0,.438,.18,.34,.023,.15,dark);
+  for(let i=0;i<5;i++)box(g,-.11+i*.05,.454,.18,.016,.009,.11,'!#fff1dd');
+  batch(g);return g;
+}
+function trolley(p){
+  const g=group(p);
+  box(g,0,.33,0,1.56,.31,.96,dark,.07);
+  box(g,0,.58,0,1.59,.25,1.03,'#ffc444',.05);
+  for(const s of [-1,1]){
+    for(const z of [-.48,.48])cyl(g,s*.49,.24,z,.165,.14,dark,12).rotation.x=pi/2;
+    box(g,s*.71,.91,-.43,.06,.8,.07,chrome);
+    box(g,s*.72,.56,.53,.11,.15,.05,'!#ff5120');
+  }
+  box(g,0,1.28,-.43,1.48,.08,.08,chrome);
+  box(g,0,.83,0,.9,.27,.74,'#384e6a',.04);
+  mark(g,'SUPPLY',0,.82,.38,1.12,'#ffdf91');
+  batch(g);
+  return g;
+}
+// A moving restock cart leaves three cartons. Their final poses are the very
+// same measurements used by the simulator. The animation never decides a hit.
+export function traffic(scene,objects){
+  const cart=trolley(scene);
+  const crates=Array.from({length:3},()=>{
+    const body=stripedBox(scene),warning=group(scene);
+    ring(warning,0,0,0,.78,.04,'!#ff8550');
+    for(let i=0;i<8;i++)box(warning,.93*Math.cos(i*pi/4),0,.93*Math.sin(i*pi/4),.13,.03,.064,'!#ffb664').rotation.y=-i*pi/4;
+    batch(warning);
+    return {body,warning};
+  });
+  if(objects){
+    crates.forEach(({body},i)=>objects.push({node:body,kind:'box',name:'Box '+(i+1),size:[.91,.89,.85]}));
+    objects.push({node:cart,kind:'cart',name:'Cart',size:[1.64,1.32,1.1],y:.66});
+  }
+  return (layout,elapsed)=>{
+    const boxes=layout?.debris;
+    cart.visible=!!boxes&&elapsed>=0&&elapsed<4.45;
+    const x=-10+elapsed*4.65;
+    if(cart.visible)cart.position.set(x,0,-18.97);
+    crates.forEach(({body,warning},i)=>{
+      const o=boxes?.[i];
+      body.visible=warning.visible=!!o;
+      if(!o)return;
+      const t=cart.visible?elapsed-(o.x+10)/4.65:1;
+      const fall=clamp(t/.51),open=ease(t/.65);
+      body.visible=t>-.16;
+      const jump=Math.max(0,Math.sin((t-.51)*22))*.146*(1-clamp((t-.51)/.35));
+      body.position.set(o.x+Math.min(0,t)*4.65,.512+(1-fall*fall)*.84+jump,o.z-(o.z+18.97)*(1-open));
+      body.rotation.set((1-open)*1.48,o.yaw*open,(1-open)*-.36);
+      warning.visible=t>=0;
+      warning.position.set(o.x,.136,o.z);
+      warning.scale.setScalar(1+.036*Math.sin(elapsed*4+i));
+    });
+  };
+}
+export function routeLines(scene,color){
+  const root=group(scene),lines=[];
+  for(let i=0;i<4;i++){
+    const g=group(root);
+    box(g,0,0,0,.099,.014,1,'!'+color);
+    lines.push(g);
+  }
+  const goal=ring(root,0,0,0,.28,.058,'!'+color);
+  const warning=group(root);
+  for(const s of [-1,1])box(warning,0,0,0,.17,.043,1.04,'!#ff554c').rotation.y=s*.8;
+  return (q,failed=false)=>{
+    root.visible=q?.lane!=null;
+    if(!root.visible)return;
+    const points=waypoints(q);
+    lines.forEach((line,i)=>{
+      const [x,z]=points[i],[u,v]=points[i+1];
+      line.position.set((x+u)/2,.126,(z+v)/2);
+      line.scale.z=Math.max(.02,Math.hypot(u-x,v-z));line.rotation.y=Math.atan2(u-x,v-z);
+    });
+    goal.position.set(q.lane,.135,-14.7);
+    warning.visible=failed;
+    if(failed)warning.position.set(q.lane,.16,q.blockedZ??-18.1);
+  };
+}

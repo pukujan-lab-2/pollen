@@ -1,4 +1,5 @@
 import {pageHTML,robots,sitemap,previews} from './seo.mjs';
+import {warehouseClock} from './warehouse-clock.mjs';
 import {syncLayout,examples} from './dispatch.mjs';
 import http from 'node:http';
 import {admission} from './admission.mjs';
@@ -52,6 +53,7 @@ async function sync(){
     console.log('Octo retry scheduled',s.queue[0]?.trace?'annotations':s.queue[0]?.db?'trace':'ledger',err.code??'unavailable');
   }finally{syncing=false}
 }
+let speaking=null;
 async function think(){
   if(!s.job||busy||s.job.nextTry>Date.now())return;
   busy=true;const job=s.job;
@@ -61,7 +63,14 @@ async function think(){
     const data=promptFor(s);
     if(job.attempt>1)data.retry='Return a valid object with all fields. '+(job.type==='scene'?'Use named ellipses only, with valid motion.':'Follow the given format exactly.');
     const run=s.run;meterStart(run,job.model);save();
-    const t=Date.now(),answer=await ask(job.type,data,(...usage)=>meterResponse(run,...usage),undefined,job.model);
+    const t=Date.now();
+    let nextUpdate=0;
+    const onSpeech=job.attempt!==1?undefined:line=>{
+      if(s.job!==job||Date.now()<nextUpdate)return;
+      speaking={line,speaker:job.model===fallback?'Mistral':'DeepSeek'};
+      nextUpdate=Date.now()+180;broadcast();
+    };
+    const answer=await ask(job.type,data,(...usage)=>meterResponse(run,...usage),undefined,job.model,{onSpeech});
     if(job!==s.job)return;
     accept(s,{...answer,ms:Date.now()-t});
     if(hosted&&job.type==='reflect')s.queue.length=0;
@@ -80,19 +89,26 @@ async function think(){
       }
       console.log('Model request failed',job.model,job.type,e.name);
     }
-  }finally{busy=false;save();broadcast()}
+  }finally{speaking=null;busy=false;save();broadcast()}
 }
 const live=feed(snapshot),broadcast=live.publish;
 const gate=admission(s,{hosted,ask,notify:broadcast});
 const practice=practiceClock(s);
+const warehouse=warehouseClock(s);
 const mail=mailbox(s,{ask,save,notify:broadcast});
-function snapshot(){return {...publicState(s),reviewing:gate.reviewing,hosted,viewers:live.viewers,dbReady}}
+function snapshot(){return {...publicState(s),...warehouse.frame(),speaking,reviewing:gate.reviewing,hosted,dbReady}}
 const fontPaths={Manrope:'@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2',Space:'@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2',Plex:'@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2'};
-let js,buildTime=0;
+let js,buildTime=0,forkModel;
+async function modelBundle(){
+  if(hosted)return forkModel??=fs.readFileSync('../public/fork-model.js');
+  const {build}=await import('esbuild');
+  return (await build({absWorkingDir:process.cwd(),entryPoints:['trials.mjs'],bundle:true,format:'esm',
+    minify:true,write:false,target:'es2021'})).outputFiles[0].contents;
+}
 async function script(){
   // Production has a prebuilt browser bundle. No compiler in the runtime image.
   if(hosted)return js??=fs.readFileSync('../public/app.js');
-  const stamp=Math.max(...['view.js','motion.mjs','stream.mjs','workshop.js','app.js','art.js','grid.mjs','warehouse.js','fulfillment.mjs','dialogue.js','journal.js','effects.mjs','fork-view.js','tour.js','dynamics.mjs','optics.mjs'].map(f=>fs.statSync(f).mtimeMs));
+  const stamp=Math.max(...['view.js','speech.mjs','motion.mjs','stream.mjs','workshop.js','app.js','art.js','grid.mjs','warehouse.js','fulfillment.mjs','dialogue.js','journal.js','effects.mjs','fork-view.js','camera.js','suggestions.js','trial-report.js','floor-editor.js','truck-hud.js','traffic.js','tour.js','dynamics.mjs','optics.mjs'].map(f=>fs.statSync(f).mtimeMs));
   if(!js||stamp>buildTime){
     const {build}=await import('esbuild');
     js=(await build({absWorkingDir:process.cwd(),entryPoints:['app.js'],bundle:true,minify:true,format:'iife',write:false,target:'es2021'})).outputFiles[0].contents;
@@ -157,7 +173,12 @@ const server=http.createServer(async(req,res)=>{
       return json(result);
     }
     if(path==='/setup')return json({model:modelForAttempt(1),fallback,parts,tools,preview:s.lastScene});
+    if(path==='/warehouse'){
+      const response=warehouse.page(new URL(req.url,origin).searchParams);
+      return json(response,response?200:400);
+    }
     if(path==='/forklift.json')return json(examples());
+    if(path==='/fork-model.js')return send(200,'text/javascript',await modelBundle());
     if(path==='/app.js')return send(200,'text/javascript',await script());
     if(path==='/style.css')return send(200,'text/css',fs.readFileSync('../src/style.css','utf8').split('#dock{')[0]+fs.readFileSync('style.css','utf8'));
     if(Object.hasOwn(fontPaths,path.slice(1)))return send(200,'font/woff2',fs.readFileSync(hosted?'../public'+path:'../node_modules/'+fontPaths[path.slice(1)]));
@@ -174,7 +195,7 @@ server.listen(port,host,()=>{
   setInterval(()=>{
     const now=performance.now(),delta=Math.min(30,(now-last)/1000);last=now;
     const phase=s.lift?.phase,said=s.lineId;
-    const was=s.stage,walking=s.move,hand=s.hand,gear=s.gear,job=s.job;syncLayout(s,Date.now());tick(s,delta);
+    const was=s.stage,walking=s.move,hand=s.hand,gear=s.gear,job=s.job;syncLayout(s,Date.now());warehouse.scan();tick(s,delta);
     practice.poll(live.viewers,gate.reviewing);
     void mail.poll(gate.reviewing);
     if(s.stage!==was||phase!==s.lift?.phase||now-checkpoint>(s.run?1000:15000)){save();checkpoint=now}

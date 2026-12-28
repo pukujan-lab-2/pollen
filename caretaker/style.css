@@ -16,6 +16,16 @@ button{white-space:nowrap}
 label,.health strong,h3{font-weight:700;font-size:14px}
 input{display:block;width:100%;font-size:15px;padding:11px 12px;color:white;background:#0c1e37a3;border:1px solid #a2cbf03b;border-radius:12px;margin-top:6px;cursor:text;font-weight:550}
 input:hover,input:focus{border-color:#6ce4c9}
+.comboBox{position:relative}
+.comboBox input{padding-right:48px;font-size:16px}
+.comboBox button{position:absolute;top:1px;bottom:1px;right:1px;width:44px;color:#cff0ff;border-radius:11px}
+.comboBox button:hover,.comboBox button[aria-expanded=true]{background:#40e1c31c;color:var(--aqu)}
+.comboBox button[aria-expanded=false] svg{transform:rotate(180deg)}
+.combo [role=listbox]{position:fixed;inset:auto;margin:0;padding:5px;overflow:auto;overscroll-behavior:contain;border-radius:14px;background:#112841;color:var(--ink);border:1px solid #50708b;box-shadow:0 10px 35px #010a1da1;scrollbar-width:thin}
+.combo [role=option]{font-size:15px;padding:10px 12px;min-height:42px;cursor:pointer;border-radius:9px}
+.combo [role=option]:hover{background:#283e57}
+.combo [role=option][aria-selected=true]{background:#204855;color:var(--aqu);font-weight:700}
+.combo [role=option][aria-selected=true]:after{content:'✓';float:right}
 #ingredients{margin:15px 0 16px;border-top:1px solid var(--line)}
 summary{font-size:14px;font-weight:700;cursor:pointer;list-style:none;padding-top:13px}
 summary::-webkit-details-marker{display:none}
@@ -97,7 +107,7 @@ nav{margin-top:17px;gap:6px}nav button{flex:1}
  .eyebrow{font-size:10px}:is(h1,.labHeading){font-size:23px;margin:4px 0 5px}#intro{font-size:13px;line-height:1.38}#scene{margin:10px 0;border-radius:12px}
  #animation{height:auto;max-height:145px;object-fit:cover}
  #camera{font-size:9px;left:6px;top:5px}
- .fields{gap:9px;grid-template-columns:1fr 1fr}label,summary{font-size:12px;min-width:0}input{font-size:16px;padding:10px 8px;margin-top:4px}
+ .fields{gap:9px;grid-template-columns:minmax(0,1fr)}label,summary{font-size:12px;min-width:0}input{font-size:16px;padding:10px 8px;margin-top:4px}
  #ingredients{margin:9px 0 12px}summary{padding-top:9px}.primary{min-height:43px;font-size:15px;border-radius:13px}
  #task{padding:8px 0}.track{margin:6px 0 10px}.secondary{margin-top:11px}
  #workbench{margin-top:9px;padding-top:8px}#slots span{padding:6px 1px}
@@ -120,7 +130,6 @@ nav{margin-top:17px;gap:6px}nav button{flex:1}
 }
 @media(max-width:400px){#viewBar svg{display:none}.brand{gap:3px}.brand span{font-size:23px}}
 @media(max-width:350px){#viewBar button{font-size:11px;padding:0 6px}}
-#shared{position:absolute;left:var(--pad);bottom:32px;font-size:12px;color:#c4d8f0;pointer-events:none}
 #meter{font:500 12px var(--mono);margin-top:15px;color:#9dd7e2}
 #station{font-size:14px}
 #station h3{margin:18px 0 10px}
@@ -187,15 +196,10 @@ nav{margin-top:17px;gap:6px}nav button{flex:1}
 #experiment>.row,#station>.row{min-height:22px;margin-right:39px}
 #recap{width:100%;border-radius:14px;margin:14px auto 0}
 #dock:not([hidden]){background-color:#12263ff5}
-#shared{font-weight:600}
-@media(max-width:1000px){
- #shared{left:auto;bottom:auto;top:80px;right:var(--pad);font-size:11px;text-shadow:0 1px 6px #000}
-}
 @media(max-width:760px){
  :root{--foot:max(14px,env(safe-area-inset-bottom));--sheet:calc(var(--foot) + 62px)}
  header{left:14px;right:14px}
  #help{display:none}
- #shared{top:57px;right:15px;font-size:10px}
  #clock{padding:4px;gap:0;font-size:13px;border-radius:19px}
  #clock button{min-width:42px;height:44px;gap:5px;border-radius:14px}
  #clock .labTime{padding:0 6px}
@@ -267,9 +271,13 @@ nav{margin-top:17px;gap:6px}nav button{flex:1}
 #tankToggle:after{content:'';position:absolute;top:-2px;right:-1px;width:9px;height:9px;border-radius:50%;background:var(--signal,#ffbc5c);border:2px solid #0d273b}
 #tankToggle.healthy{--signal:#71fbd3}
 #tank{position:fixed;inset:auto;margin:0;padding:0;overflow:visible;border:1.5px solid #8bf7d4ae;background:#0d2d40;
- left:50%;top:14%;width:min(355px,90vw);transform:translateX(-50%);border-radius:16px;box-shadow:0 4px 22px #010b2199}
+ right:16px;top:94px;width:min(250px,42vw,46dvh);touch-action:none;cursor:grab;user-select:none;border-radius:16px;box-shadow:0 4px 22px #010b2199}
 #tank:not(:popover-open){display:none}
-#tank:after{content:'';position:absolute;bottom:-6px;left:calc(50% + var(--pointer,0px));width:11px;height:11px;border:solid #8bf7d4ae;border-width:0 1px 1px 0;transform:translateX(-50%) rotate(45deg);border-radius:0 0 3px;background:#15535c}
+#tank:active{cursor:grabbing}
+#tank:focus-visible{outline:2px solid var(--aqu);outline-offset:3px}
+#grip{position:absolute;right:5px;top:5px;display:grid;place-items:center;width:26px;height:26px;background:#081e32dd;color:#c8fff5;border-radius:9px}
+#tank>*{pointer-events:none}
+#tank #tankName{max-width:calc(100% - 42px);white-space:nowrap}
 #tankArt{display:block;width:100%;border-radius:inherit}
 #tankName{position:absolute;top:5px;left:5px;max-width:calc(100% - 10px);padding:3px 7px;font-size:11px;background:#081e32dd;color:white;border-radius:9px}
 #tankName:before{content:'';display:inline-block;width:6px;height:6px;margin-right:5px;border-radius:50%;background:#66ffcc}
@@ -278,7 +286,7 @@ nav{margin-top:17px;gap:6px}nav button{flex:1}
  #clock #liveToggle svg{width:15px}
  #fix{padding:10px 12px;gap:6px}
  #liveToggle svg:last-child{width:14px}
- #tank{border-radius:12px}
+ #tank{top:62px;width:min(198px,45vw,43dvh);border-radius:12px}
  #tankName{font-size:10px;top:4px;left:4px;padding:2px 6px}
  #checklist span{font-size:11px}
 }
@@ -292,10 +300,15 @@ nav{margin-top:17px;gap:6px}nav button{flex:1}
 #pins.compact .pin{padding:4px}
 #pins.compact .pin span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media(max-width:760px){#pins:not(.compact) .pin{max-width:100%}}
-#tank.below:after{top:-6px;bottom:auto;transform:translateX(-50%) rotate(225deg)}
 
-#bubble{max-width:min(258px,69vw);padding:9px 12px 9px 9px}
+
+#bubble{max-width:min(286px,69vw);padding:9px 12px 9px 9px}
 #speech{display:flex;gap:8px;align-items:center}
+#speech.thinking #say:after{content:'...';display:inline-block;width:15px;overflow:hidden;vertical-align:bottom;animation:thinking 1.15s steps(3,end) infinite}
+#speech.writing #say:after{content:'';display:inline-block;border-right:2px solid #0a876e;height:1em;vertical-align:text-bottom;margin-left:3px;animation:blinking .6s steps(1) infinite}
+@keyframes thinking{from{clip-path:inset(0 75% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes blinking{50%{opacity:.15}}
+@media(prefers-reduced-motion:reduce){#speech.writing #say:after,#speech.thinking #say:after{animation:none}}
 #speech>span:last-child{min-width:0}
 #bubble:has(#sleep:not([hidden])){padding:10px 14px}
 .avatar,.visor{display:block;width:34px;flex:none}
@@ -315,7 +328,7 @@ nav{margin-top:17px;gap:6px}nav button{flex:1}
 @keyframes cheer{50%{transform:translateY(-5px) rotate(7deg)}}
 @media(prefers-reduced-motion:reduce){.visor{animation:none!important}#history span{animation-name:fadeLine}@keyframes fadeLine{0%,85%{opacity:var(--tone,.95)}100%{opacity:0}}}
 @media(max-width:760px){
- #bubble{max-width:min(231px,70vw);padding:8px 10px 8px 7px}
+ #bubble{max-width:min(254px,70vw);padding:8px 10px 8px 7px}
  .avatar,.visor{width:29px}
  #speech{gap:6px}
  #history span{padding:7px 10px}
@@ -390,84 +403,162 @@ body:has(#introTour:not([hidden])) #clock{opacity:.48}
 @media(max-height:540px){
   #introTour{bottom:12px;max-height:calc(100dvh - 32px);overflow:auto}
 }
-/* Independent playback of a captured approach, available even when Pip sleeps. */
-.forkReplay #lab{background:radial-gradient(ellipse at 21% 35%,#134b68aa,transparent 56%),radial-gradient(ellipse at 84% 49%,#4836378c,transparent 57%),#071327}
-.forkReplay :is(#pins,#viewBar,#supplies,#help,#journal,#tools,#clock,#bubble,#fix,.hint){display:none!important}
+/* The live lab and the independent warehouse cameras share one masthead. */
+#tryJepa,#simPin{display:inline-flex;align-items:center;gap:7px;text-decoration:none;font-size:14px;font-weight:750;color:#87ffdf;position:absolute;border-radius:15px;height:43px;padding:0 14px}
+#tryJepa{top:3px;left:166px}
+#tryJepa:hover,#simPin:hover{background:#124358}
+#simPin{background:#102a42ef;border:1px solid #70e1ff8c;color:#96edff;transform:translate(-50%,-50%);font-size:13px;height:35px;border-radius:13px;z-index:2}
+@media(max-width:940px){#tryJepa{top:56px;left:0;height:36px;font-size:13px}}
+@media(max-width:760px){#tryJepa{top:48px;height:35px;border-radius:12px;padding:0 11px;font-size:12px}#simPin{font-size:11px;padding:0 9px;height:32px}#backToLab{height:37px;font-size:13px}}
+@media(max-width:384px){body:not(.forkReplay) .brand span{display:none}}
+@media(max-width:330px){#viewBar{padding:2px}#viewBar button{padding:0 4px}#actions{gap:2px}}
+#introTour .row:last-child{gap:22px}
+.forkReplay #lab{background:radial-gradient(ellipse at 15% 30%,#10446085,transparent 65%),radial-gradient(ellipse at 79% 68%,#13445780,transparent 57%),#071327}
+.forkReplay :is(#pins,#viewBar,#supplies,#help,#journal,#tools,#clock,#bubble,#fix,#tryJepa,.hint){display:none!important}
 .forkReplay #actions{grid-column:3}
 .forkReplay #lab:after{display:none}
-#replay{position:absolute;inset:0;display:grid;grid-template: minmax(155px,20vh) 1fr minmax(116px,15vh) / 1fr 1fr;pointer-events:none}
-#mission{grid-column:1/3;align-self:end;text-align:center;padding:0 20px 21px}
-#mission .labHeading{font-size:clamp(28px,3.15vw,44px);font-weight:650}
-#mission p{font-size:15px}
-.forkPane{position:relative;text-align:center;background:linear-gradient(to bottom,#0a1628a1,transparent 17%,transparent 80%,#07152894)}
-#truckPane{border-left:1px solid #ceeaff38;--read:#ffd178}
-#twinPane{--read:#78e0ff}
-.forkLabel,.readings{display:inline-flex;align-items:center;gap:10px;padding:9px 16px;background:#07192ee8;border-radius:14px;border:1px solid #c7e5ff30;box-shadow:0 8px 25px #04112533}
-.forkLabel{margin-top:14px;color:var(--read);font:600 16px var(--face)}
-.forkLabel i{width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 11px currentColor}
-.readings{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);white-space:nowrap;text-align:left;gap:0}
-.readings span{font:500 11px var(--mono);color:#bed2e7;padding:0 17px}
-.readings span+span{border-left:1px solid var(--line)}
-.readings b{display:block;color:var(--read);margin-top:4px;font:500 18px var(--mono)}
-.readings small{color:inherit;font-size:11px}
-#truckPane[data-result=impact]{--read:#ff9479}
-#truckPane[data-result=aligned]{--read:#63ffd0}
-#forkBar{pointer-events:auto;grid-column:1/3;align-self:center;justify-self:center;padding:10px;display:flex;align-items:center;border-radius:22px;gap:10px}
-#forkBar label{display:grid;text-align:left;padding:0 12px;font-size:11px;line-height:1.1;color:var(--sub)}
-#forkBar label+label{border-left:1px solid var(--line)}
-#forkBar select{color:var(--ink);border:0;background:transparent;font-size:15px;margin-left:-4px;font-weight:bold;padding:4px 5px 0 0}
-#forkBar button{font-size:14px;height:47px;border-radius:14px;padding:0 16px}
-#opticToggle{background:#ccfaff10;border:1px solid var(--line)}
-#goTruck{background:var(--aqu);color:#0a2336;min-width:145px}
-#goTruck:hover{background:#93ffe1}
-#optics{margin:auto;width:min(365px,92vw);padding:18px;pointer-events:auto;border-radius:23px;background:#13263f}
-#optics::backdrop{background:#03132580;backdrop-filter:blur(5px)}
-#optics p{margin-top:12px;font-size:14px}
-#optics canvas{width:100%;display:block;margin:10px auto}
-#optics small{font:500 12px var(--mono)}
-@media(max-width:760px) and (orientation:portrait){
-  #replay{grid-template:142px repeat(2,1fr) 126px / 1fr}
-  #mission,#forkBar{grid-column:1}
-  #mission{padding:0 14px 10px}
-  #mission .labHeading{font-size:24px;margin:0 auto 5px}
-  #mission p{font-size:12px;line-height:1.4;min-height:33px}
-  .forkLabel{font-size:13px;margin-top:7px;padding:6px 10px;border-radius:10px}
-  .readings{bottom:7px;padding:7px}
-  .readings span{font-size:10px;padding:0 13px}
-  .readings b{font-size:14px;margin-top:2px}
-  #truckPane{border-top:1px solid #ceeaff38;border-left:0}
-  #forkBar{display:grid;grid-template-columns:1.12fr 1fr;gap:7px;padding:9px;border-radius:18px}
-  #forkBar button{font-size:13px;height:41px;padding:0 9px}
-  #forkBar label{padding:0 7px}
-  #forkBar select{font-size:13px}
-  #backToLab{height:38px;font-size:13px}
+#replay{position:absolute;inset:0;pointer-events:none;display:grid;grid-template:100px minmax(0,1fr) 44px 84px / minmax(0,1fr);padding:0 var(--pad) max(6px,env(safe-area-inset-bottom));--gap:12px}
+#mission{text-align:center;align-self:center;max-width:calc(100vw - 470px);justify-self:center}
+#mission h2{font-size:clamp(24px,2.4vw,35px);line-height:1.14}
+#taskLine{margin-top:5px;color:#bccee6;line-height:1.35}
+#roomsGrid{position:relative;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:var(--gap);min-height:0;min-width:0;pointer-events:auto;touch-action:none}
+#roomsGrid.single{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr);cursor:grab}
+.simPane{--result:#88f0db;position:relative;overflow:hidden;border-radius:20px;color:#e0f2ff;display:flex;justify-content:space-between;flex-direction:column;align-items:stretch;padding:12px 16px 13px;min-width:0;
+ border:1px solid #9ec2e235;box-shadow:inset 0 1px 0 #fff1;background:linear-gradient(#08192b9c,transparent 24%,transparent 77%,#061323c9)}
+.simPane[data-outcome=best]{--result:#71ffcd;border-color:#61ffc9ab;box-shadow:inset 0 0 35px #28f9ce0f}
+.simPane[data-outcome=fail]{--result:#ffb078}
+.simPane:hover{border-color:#94deff}
+.simPane:active{transform:none}
+.cameraTitle,.routeRead{display:flex;align-items:center;justify-content:space-between;gap:8px;text-shadow:0 1px 5px #030f21}
+.cameraTitle strong{font:650 16px var(--face);letter-spacing:-.025em}
+.cameraTitle b{font:600 13px Manrope;color:var(--result);display:flex;gap:6px;align-items:center}
+.cameraTitle b:before,#simClock:before{content:'';display:inline-block;height:7px;width:7px;border-radius:50%;background:currentColor}
+.routeRead{font:500 12px var(--mono);color:#b9e8ff}
+.routeRead span+span{color:#ebf3ff}
+.simPane i{height:2px;width:100%;position:absolute;bottom:0;left:0;background:var(--result);opacity:.74;transform-origin:left}
+.single .simPane{padding:18px 20px}
+.single .routeRead,.single .cameraTitle{font-size:14px}
+.single .cameraTitle strong{font-size:19px}
+#simStatus{display:flex;align-items:center;justify-content:center;gap:18px;font:500 12px var(--mono);color:#c4d4e7}
+#simClock{color:var(--aqu);display:flex;align-items:center;gap:8px}
+#bayLabel{border-left:1px solid #bcd8ff40;padding-left:18px}
+.private #simClock{color:#ffce90}
+#restoreLive{font:750 13px Manrope;pointer-events:auto;color:#7af6ce;padding:7px}
+#forkBar{align-self:start;justify-self:center;pointer-events:auto;padding:7px;display:flex;align-items:center;gap:5px;border-radius:20px}
+#forkBar button{min-height:46px;border-radius:14px;padding:0 16px;font-size:14px;gap:9px}
+#forkBar button:hover,#forkBar button[aria-pressed=true],#forkBar button[aria-expanded=true]{background:#255169;color:var(--aqu)}
+#forkBar :is(#editFloor,#applyMove){background:var(--aqu);color:#09233c}
+#forkBar :is(#editFloor,#applyMove):hover{background:#94ffe2}
+#blockRoute{color:#ffbc83}
+#trialSummary{grid-row:2;grid-column:2;display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto;overscroll-behavior:contain;padding:16px 20px;pointer-events:auto;scrollbar-width:thin;background-color:#10223b}
+#trialSummary .row{position:sticky;top:-16px;z-index:2;background:#15283e;padding:5px 0}
+#trialSummary h2{font-size:23px}
+#trialSummary h3{font-size:15px;margin:16px 0 5px}
+#trialSummary p{font-size:13px;line-height:1.42}
+#dismissReport{width:35px;height:35px}
+#trialRows{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+#trialRows button{border:1px solid var(--line);background:#93b6ef0a;border-radius:10px;color:#ffb896;padding:7px 0;font-size:13px}
+#trialRows .pass{color:var(--aqu)}
+#trialRows button[aria-pressed=true]{border-color:currentColor;background:#53759436}
+.trialData{padding:6px 0;border-bottom:1px solid var(--line)}
+.trialData>div{display:flex;justify-content:space-between;gap:5px;align-items:center;padding:4px 0}
+.trialData span{font-size:12px;color:var(--sub)}
+.trialData b,.trialData b>span{font:500 12px var(--mono);color:#e2f3ff;text-align:right}
+#trackingXYZ,#motionStep{color:var(--aqu)}
+#replay.reading{grid-template-columns:minmax(0,1fr) 345px;column-gap:var(--gap)}
+#replay.reading :is(#mission,#simStatus,#forkBar){grid-column:1/3}
+.crateHandle{position:absolute;border-radius:50%;width:clamp(38px,6vw,54px);aspect-ratio:1;background:#ff9b2312;transform:translate(-50%,-50%);border:2px dashed #ffba64;box-shadow:0 0 16px #ff9b2355;touch-action:none;cursor:grab}
+.crateHandle[aria-pressed=true]{border-style:solid;border-color:#fff9af}
+.crateHandle:active{cursor:grabbing;transform:translate(-50%,-50%)}
+.editing .simPane i{display:none}
+@media(max-width:940px){
+ #replay{grid-template-rows:133px minmax(0,1fr) 42px 75px}
+ #mission{max-width:100%;align-self:end;padding-bottom:10px}
+ #replay.reading{grid-template-columns:minmax(0,1fr) 302px}
+ #forkBar button{padding:0 10px}
+ #trialSummary{padding:12px}
 }
-@media(max-height:680px) and (orientation:landscape){
-  #replay{grid-template-rows:78px 1fr 75px}
-  #mission{padding-bottom:9px}
-  #mission .labHeading{font-size:22px;margin:2px}
-  #mission p{font-size:12px;max-width:48vw;line-height:1.2}
-  .forkLabel{margin-top:5px;padding:6px 10px;font-size:13px}
-  .readings{bottom:5px;padding:5px 9px}
-  .readings b{font-size:13px}
-  #forkBar{padding:6px;gap:4px}
-  #forkBar label{padding:0 8px}
-  #forkBar button{height:39px}
-  #opticToggle span,#tourButton span{display:none}
+@media(max-width:760px){
+ #replay{padding:0 10px max(7px,env(safe-area-inset-bottom));--gap:7px;grid-template-rows:142px minmax(0,1fr) 48px 60px}
+ #mission{margin-inline:5px}
+ #mission h2{font-size:23px}
+ #taskLine{font-size:12px;min-height:32px}
+ .simPane{padding:10px 8px 12px;border-radius:15px}
+ .cameraTitle strong{font-size:13px}
+ .cameraTitle b{font-size:11px;gap:4px}
+ .cameraTitle b:before{width:5px;height:5px}
+ .cameraTitle{gap:3px}
+ .routeRead{font-size:11px;align-items:flex-start;flex-direction:column;gap:3px}
+ .single .simPane{padding:12px}
+ .single .routeRead{font-size:12px}
+ #simStatus{gap:9px;font-size:11px}
+ #bayLabel{padding-left:9px}
+ #restoreLive{font-size:12px;gap:5px;padding:6px 2px}
+ #forkBar{max-width:100%;gap:2px;padding:5px;border-radius:16px}
+ #forkBar button{font-size:12px;min-height:42px;border-radius:12px;padding:0 9px;gap:5px}
+ #forkBar svg{width:16px}
+ #forkBar:has(#allTrials:not([hidden])) :is(#editFloor,#changeLayout,#reportToggle,#forkCam){width:43px;padding:0}
+ #forkBar:has(#allTrials:not([hidden])) :is(#editFloor,#changeLayout,#reportToggle,#forkCam) span{position:absolute;clip-path:inset(50%);width:1px;height:1px}
+ #forkBar:has(#allTrials:not([hidden])) svg{width:19px}
+ #replay.reading{grid-template-columns:1fr;grid-template-rows:110px minmax(110px,1fr) minmax(80px,36dvh) 0 60px;row-gap:5px}
+ #replay.reading #taskLine,#replay.reading #simStatus{display:none}
+ #trialSummary{grid-row:3;grid-column:1/3;border-radius:16px;padding:12px 16px}
+ #trialSummary .row{top:-12px}
+ #trialRows{grid-template-columns:repeat(5,1fr);gap:4px}
+ #replay.reading #forkBar{grid-row:5}
+ #replay.reading #roomsGrid{grid-column:1/3}
+ #replay.private #bayLabel{display:none}
 }
-@media(max-width:384px){
-  body:not(.forkReplay) .brand span{display:none}
+@media(max-width:405px){
+ #forkBar button{font-size:12px;padding:0 7px}
+ #forkBar:not(:has(#allTrials:not([hidden]))) button:not(#editFloor) svg{display:none}
+ #simStatus{font-size:10px}
+ .cameraTitle b:before{display:none}
 }
-@media(max-width:330px){
-  #viewBar{padding:2px}
-  #viewBar button{padding:0 4px}
-  #actions{gap:2px}
-  #forkBar button{min-width:0;padding:0 6px}
+@media(max-width:360px){
+ #forkBar button{font-size:11px;padding:0 5px}
+ .cameraTitle strong,.cameraTitle b{font-size:10px}
+ #bayLabel{display:none}
 }
-#introTour .row:last-child{gap:22px}
-#actualStats{color:var(--read);font-size:14px;justify-content:center;font-weight:700;min-height:60px}
-@media(max-width:760px){#actualStats{min-height:47px;font-size:12px}}
+@media(max-height:675px) and (orientation:landscape){
+ #replay{grid-template-rows:74px minmax(0,1fr) 32px 62px;--gap:6px}
+ #mission{align-self:center;max-width:calc(100vw - 390px);padding:0}
+ #mission h2{font-size:20px}
+ #taskLine{font-size:12px}
+ #forkBar button{min-height:36px}
+ .simPane{padding:6px 9px}
+ .cameraTitle b,.cameraTitle strong,.routeRead{font-size:11px}
+ .routeRead{flex-direction:column;align-items:flex-start;gap:1px}
+ #replay.reading{grid-template-columns:minmax(0,1fr) 275px;grid-template-rows:74px minmax(0,1fr) 32px 62px}
+ #replay.reading #trialSummary{grid-column:2;grid-row:2}
+ #replay.reading #roomsGrid{grid-column:1}
+ #replay.reading #forkBar{grid-row:4}
+}
+@media(max-height:480px) and (orientation:landscape){
+ #replay,#replay.reading{grid-template-rows:55px minmax(0,1fr) 25px 52px}
+ #taskLine{display:none}
+ .forkReplay header{top:7px}
+ .simPane{border-radius:11px;padding:5px 7px}
+ .simPane .routeRead{font-size:10px}
+ .routeRead span+span{display:none}
+}
 
+#reading .comparison{display:flex;gap:8px;margin:6px 0 8px}
+.comparison>span{display:grid;gap:1px;flex:1;padding:6px 9px;border-radius:9px;background:#80bdfa10;color:#bacedf;font-size:11px}
+.comparison b{color:var(--aqu);font:500 13px var(--mono)}
+.scrollHint{display:block;margin-top:9px;font-size:11px;color:#bcdaff}
+@media(max-width:760px){
+ #trialSummary{gap:5px}
+ #trialSummary .row{padding:0}
+ #trialSummary h2{font-size:20px}
+ #trialSummary h3{margin-top:7px}
+ #trialSummary p{font-size:12px}
+ #trialRows button{padding:5px 0}
+ #replay.reading{grid-template-rows:95px minmax(110px,1fr) minmax(80px,39dvh) 0 60px}
+}
+@media(max-width:760px) and (max-height:675px) and (orientation:landscape){
+ #replay.reading{grid-template-rows:55px minmax(0,1fr) 25px 52px}
+}
 /* The page has a readable introduction even before the WebGL scene is ready.
    Keep it available to screen readers and keyboard visitors in the live lab. */
 #aboutPollen{position:fixed;inset:0;z-index:20;background:#071526;padding:10vh 7vw;overflow:auto}
@@ -475,3 +566,36 @@ body:has(#introTour:not([hidden])) #clock{opacity:.48}
 #aboutPollen .requirement{color:var(--sub)}
 #lab.loaded #aboutPollen:not(:focus-within){inset:auto;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;padding:0;white-space:nowrap}
 #lab.loaded #aboutPollen .requirement{display:none}
+
+/* The camera controls occupy the same grid cell as the selected run. */
+#roomsGrid{grid-column:1;grid-row:2}
+#truckHUD{grid-column:1;grid-row:2;position:relative;z-index:1;min-height:0;min-width:0;border-radius:20px;overflow:hidden}
+#objectBoxes{position:absolute;inset:0;overflow:hidden}
+.objectMark{position:absolute;left:0;top:0;border:1.5px solid var(--hue);border-radius:3px;box-shadow:0 0 3px #082335}
+.objectMark span{position:absolute;white-space:nowrap;background:var(--hue);color:#061930;font:500 11px/18px var(--mono);padding:0 6px;border-radius:4px;box-shadow:0 2px 7px #01112255}
+#cameraStrip{position:absolute;display:flex;align-items:center;gap:2px;left:50%;top:10px;transform:translateX(-50%);color:#d2ebff;background:#071a32ed;padding:4px;border:1px solid #96ceee44;border-radius:15px;pointer-events:auto}
+#cameraStrip button{padding:0 10px;font-size:12px;min-height:32px;border-radius:11px;gap:5px}
+#cameraStrip button:hover{background:#29435d}
+#cameraStrip button[aria-pressed=true]{background:#21515a;color:var(--aqu)}
+#cameraStrip svg{width:16px}
+#miniMap{position:absolute;right:16px;bottom:52px;width:clamp(112px,11vw,153px);height:auto;border-radius:14px;background:#06182ee8;border:1px solid #a3deff59;box-shadow:0 3px 18px #05152955}
+#truckHUD{container-type:inline-size}
+@container (max-width:640px){
+ #cameraStrip{top:43px;padding:3px;max-width:98%;border-radius:12px}
+ #cameraStrip button{font-size:12px;min-height:33px;padding:0 9px}
+ #trackObjects span{display:none}
+ #miniMap{width:94px;bottom:12px;right:10px}
+ .objectMark span{font-size:10px;padding:0 4px}
+}
+@container (max-width:345px){
+ #cameraStrip button{font-size:11px;padding:0 5px}
+ #miniMap{width:79px}
+}
+@media(max-width:760px) and (orientation:portrait){
+ #replay.reading #truckHUD{grid-column:1/3}
+}
+@media(max-height:480px) and (orientation:landscape){
+ #miniMap{width:76px;bottom:23px}
+ #cameraStrip{top:28px}
+ #cameraStrip button{min-height:26px}
+}

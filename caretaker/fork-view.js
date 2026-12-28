@@ -1,130 +1,266 @@
-import {T,V,pi,group,aura} from '../src/kit.js';
+import {truckHUD} from './truck-hud.js';
+import {T,V,pi,group} from '../src/kit.js';
 import {depot} from './warehouse.js';
-import {liftPose,timing,dockingPoint} from './fulfillment.mjs';
-import {W,H,observe} from './optics.mjs';
-
+import {playback,bays,trialSeconds,visibleRoutes} from './fulfillment.mjs';
+import {gestures} from './camera.js';
+import {floorEditor} from './floor-editor.js';
+import {report,track,verdict,cm} from './trial-report.js';
 const $=id=>document.getElementById(id);
-const startText='Run pickup to see the result';
-const format=v=>(v>0?'+':'')+v.toFixed(1);
+const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 const write=(el,s)=>{if(el.textContent!==s)el.textContent=s};
-function readings(id,xyz){
-  if(!xyz){write($(id),startText);return}
-  $(id).innerHTML=['X · side','Y · gap','Z · height'].map((name,i)=>
-    '<span>'+name+'<b>'+format(xyz?.[i])+' <small>cm</small></b></span>').join('');
+const clock=ms=>[Math.floor(ms/60000),Math.floor(ms/1000)%60].map(n=>String(n).padStart(2,'0')).join(':');
+const period=trialSeconds*1000;
+const modelURL='/fork-model.js?v=aisle1';
+const rowsFor=book=>book.runs.map(row=>({...row,bay:book.bay}));
+function tile(grid,click){
+  const el=document.createElement('button');
+  el.className='simPane';el.innerHTML='<span class="cameraTitle"><strong></strong><b></b></span>'+
+    '<span class="routeRead"><span></span><span></span></span><i></i>';
+  el.onclick=click;
+  grid.append(el);
+  return {el,label:el.querySelector('strong'),status:el.querySelector('b'),
+    read:el.querySelector('.routeRead').children,progress:el.querySelector('i')};
 }
-function cameraFrames(q){
-  const ctx=$('frames').getContext('2d');
-  ctx.clearRect(0,0,600,200);
-  observe(q.sim).forEach((frame,n)=>{
-    const left=n*310;
-    ctx.fillStyle='#071626';ctx.fillRect(left,4,288,192);
-    ctx.strokeStyle='#16354a';
-    for(let x=0;x<=W;x+=12){ctx.beginPath();ctx.moveTo(left+x*2,4);ctx.lineTo(left+x*2,196);ctx.stroke()}
-    for(let y=0;y<=H;y+=12){ctx.beginPath();ctx.moveTo(left,4+y*2);ctx.lineTo(left+288,4+y*2);ctx.stroke()}
-    frame.forEach((v,i)=>{
-      if(!v)return;
-      const u=left+(i%W)*2,y=4+Math.floor(i/W)*2;
-      ctx.fillStyle='rgba(169,255,241,'+v/220+')';ctx.fillRect(u-1,y-1,5,5);
-      ctx.beginPath();ctx.arc(u+1,y+1,10,0,pi*2);ctx.strokeStyle='rgba(103,240,213,'+v/255+')';ctx.stroke();
-    });
-  });
-  const [x,y,z]=q.action;
-  write($('command'),'Control '+q.id+' · Shift '+x+' · Drive '+y+' · Lift '+z+'. The grid and rings highlight the markers for you. The model receives only their measured positions in each frame and the proposed controls.');
+function message(page,editing){
+  if(editing)return 'Drag the orange boxes across the striped aisle. The dashed line marks the old route.';
+  const {book,comparison,loaded,selected,bay}=page;
+  const best=book.best;
+  if(comparison){
+    const before=comparison.gap<0?'is blocked':comparison.gap<.16?'is too tight':'still fits';
+    return 'Old path '+before+'. '+(best?'Route '+best+' now clears by '+cm(page.rows[best-1].trial.gap)+'.':'No safe route this time.');
+  }
+  if(loaded?.bay===bay)return 'Pip loaded route '+loaded.number+' into the warehouse forklift.';
+  if(selected?.bay===bay)return 'Pip is taking route '+selected.number+' to the forklift.';
+  return book.passed+' of 10 routes passed. '+(best?'Route '+best+' is fastest. Tap a room to follow it.':'The truck stays parked.');
 }
-function outcome(q){
-  const {actual:[x,y,z],error,outcome}=q;
-  const reason=outcome==='aligned'?'Aligned':outcome==='short'?'Stopped short':
-    y< -5?'Overshot the shelf':Math.abs(z)>4?z<0?'Forks too low':'Forks too high':'Too far sideways';
-  return (outcome==='impact'?'Impact. ':'')+reason+'. The forecast was off by '+error.toFixed(1)+' cm.';
-}
-// Two views of the same initial pallet. The twin holds its predicted end pose
-// throughout the physical trial. No world mutations, SSE or provider calls.
-export async function showReplay(sound){
-  const data=await (await fetch('/forklift.json')).json();
+// One scene, one renderer, four independently timed camera panels. The
+// geometry, measurements and pickup motion are shared with the live lab.
+export async function showReplay(){
+  const grid=$('roomsGrid'),canvas=$('stage'),summary=$('trialSummary');
   $('replay').hidden=$('backToLab').hidden=false;
-  $('lab').querySelector('.brand').onclick=()=>location.assign('/');
-  const shelf=$('shelf'),move=$('movement'),go=$('goTruck'),canvas=$('stage');
-  data.forEach(({layout,bay,part},i)=>shelf.add(new Option(part+' · '+layout.height['ABCD'.indexOf(bay)]+' cm',i)));
-  canvas.setAttribute('aria-label','Synchronized 3D view of the forecast and the pickup. Drag either side to turn both cameras.');
+  document.querySelector('.brand').onclick=()=>location.assign('/');
+  canvas.setAttribute('aria-label','JEPA warehouse trials. Choose a room to follow its forklift.');
   const gl=new T.WebGLRenderer({canvas,antialias:true,alpha:true});
   gl.setClearColor(0,0);gl.autoClear=false;
-  const camera=new T.PerspectiveCamera(32,1,.07,80);
-  const panes=[$('twinPane'),$('truckPane')].map((element,i)=>{
-    const scene=new T.Scene(),sun=new T.DirectionalLight(0xfff8e4,2.45);
-    sun.position.set(-4,11,5);
-    scene.add(sun,new T.HemisphereLight(0xcee6ff,0x697ca1,1.61));
-    const grid=new T.GridHelper(52,52,0x395374,0x42638a);
-    grid.material.transparent=true;grid.material.opacity=.17;grid.position.set(0,-1.1,-15);scene.add(grid);
-    aura(scene,0,-1,-15,33,26,i?'#684418':'#136b96',.4);
-    return {element,scene,update:depot(group(scene),i===0),aim:V()};
-  });
-  let lift,layout,contact,end,start=null,revealed=false,frame=0,next=0,prevTime=0,angle=.94,elevation=.40,drag;
-  const box=()=>{for(const pane of panes)pane.box=pane.element.getBoundingClientRect()};
+  const scene=new T.Scene(),sun=new T.DirectionalLight(0xfff8e4,2.38);
+  sun.position.set(-4,11,5);
+  scene.add(sun,new T.HemisphereLight(0xcee6ff,0x697ca1,1.68));
+  const objects=[],draw=depot(group(scene),true,objects),hud=truckHUD(objects),overhead=new T.OrthographicCamera(-1,1,1,-1,.08,90);
+  const cab=new T.PerspectiveCamera(72,1,.04,65),center=V(0,.9,-19.56);
+  let direction=0,labels=true;
+  let current,live,local,focus=0,inside=false,draft,estimate,origin,held,selectedAt=0;
+  let yaw=.105,angle=.87,zoom=1,dim=true,skew=0,previous=0,readAt=0;
+  const now=()=>performance.now()+skew;
+  const panes=Array.from({length:4},(_,i)=>tile(grid,()=>{if(!focus&&panes[i].row)select(panes[i].row.trial.number)}));
+  const editor=floorEditor(grid,scene);
   function resize(){
     const {clientWidth:w,clientHeight:h}=canvas;
-    gl.setPixelRatio(Math.min(1.6,devicePixelRatio,Math.sqrt(2000000/(w*h))));gl.setSize(w,h,false);box();
+    gl.setPixelRatio(Math.min(1.6,devicePixelRatio,Math.sqrt(1750000/(w*h))));gl.setSize(w,h,false);
+    dim=true;
   }
-  window.addEventListener('resize',resize);resize();
-  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,angle,elevation}};
-  canvas.onlostpointercapture=canvas.onpointercancel=canvas.onpointerup=()=>drag=null;
-  canvas.onpointermove=e=>{
-    if(!drag)return;
-    angle=drag.angle+(drag.x-e.clientX)*.009;
-    elevation=T.MathUtils.clamp(drag.elevation+(e.clientY-drag.y)*.006,.12,1.25);
-  };
+  addEventListener('resize',resize);
+  new ResizeObserver(()=>dim=true).observe(grid);resize();
   function reset(){
-    const cur=data[shelf.selectedIndex];layout=cur.layout;
-    const trial=cur.variants[move.selectedIndex];
-    lift={started:0,part:cur.part,bay:cur.bay,trial};
-    ({contact,end}=timing(lift));start=null;revealed=false;
-    readings('forecastStats',trial.predicted);readings('actualStats',null);cameraFrames(trial);
-    write($('taskLine'),'Aim for zero on all three axes. The blue truck shows the predicted stop.');
-    write($('goLabel'),'Run pickup');go.disabled=false;
-    $('truckPane').dataset.result='';
-    for(const pane of panes)pane.aim.set(0,0,0);
+    yaw=.105;angle=.87;zoom=1;center.set(0,.9,-19.56);inside=false;
   }
-  shelf.onchange=move.onchange=reset;
-  reset();
-  go.onclick=()=>{
-    reset();start=performance.now();
-    write($('actualStats'),'Testing the move…');write($('goLabel'),'In motion');go.disabled=true;
-    write($('taskLine'),'The forecast is locked. Watch the yellow truck try the same move.');
+  const movable=()=>focus&&!draft&&!inside;
+  gestures(grid,{
+    slide(dx,dy){
+      if(!movable())return;
+      const scale=(overhead.right-overhead.left)/grid.clientWidth;
+      const a=Math.cos(yaw),b=Math.sin(yaw),depth=-dy/Math.sin(angle);
+      center.x=clamp(center.x+(-a*dx+b*depth)*scale,-8,8);
+      center.z=clamp(center.z+(b*dx+a*depth)*scale,-26,-12);
+    },
+    orbit(x,y){if(movable()){yaw-=.008*x;angle=clamp(angle+.007*y,.22,1.55)}},
+    scale(r){if(movable())zoom=clamp(zoom*r,.72,3.5)}
+  });
+  function sync(){
+    const editing=!!draft;
+    $('truckHUD').hidden=$('allTrials').hidden=$('forkCam').hidden=!focus||editing;
+    for(const btn of document.querySelectorAll('[data-direction]'))btn.setAttribute('aria-pressed',inside&&+btn.dataset.direction===direction);
+    $('trackObjects').setAttribute('aria-pressed',labels);
+    $('forkCam').setAttribute('aria-pressed',inside);
+    $('forkCam').querySelector('span').textContent=inside?'Overhead':'Fork view';
+    for(const id of ['changeLayout','editFloor','reportToggle'])$(id).hidden=editing;
+    for(const id of ['blockRoute','cancelEdit','applyMove'])$(id).hidden=!editing;
+    $('restoreLive').hidden=!local||editing;
+    $('reportToggle').setAttribute('aria-expanded',!summary.hidden);
+    grid.classList.toggle('single',!!focus);
+    grid.classList.toggle('editing',editing);
+    $('replay').classList.toggle('reading',!summary.hidden);
+    $('replay').classList.toggle('private',!!local||editing);
+    panes.forEach(({el},i)=>{
+      el.hidden=!!focus&&i>0;el.tabIndex=focus?-1:0;
+      el.style.pointerEvents=focus?'none':'';
+    });
+    dim=true;
+    if(!current)return;
+    if(!summary.hidden)report(current,focus,select);
+    const part=bays.find(b=>b.bay===current.bay).part;
+    write($('bayLabel'),part+' · Bay '+current.bay+' · '+current.rows[0].trial.height+' cm');
+    write($('taskLine'),focus&&!draft&&!current.comparison&&!current.selected&&!current.loaded?
+      'Route '+focus+' · '+verdict[current.rows[focus-1].reason]+'. Choose a camera to watch the replay.':message(current,draft));
+    write($('blockRoute'),'Block route '+(current.book.best??focus));
+  }
+  function select(n){
+    if(!current||draft)return;
+    if(!focus){held=current;reset()}
+    focus=n;selectedAt=now();sync();
+  }
+  function all(){
+    summary.hidden=true;focus=0;held=null;reset();current=local??live;sync();
+  }
+  $('allTrials').onclick=all;
+  $('forkCam').onclick=()=>{inside=!inside;direction=0;sync()};
+  for(const btn of document.querySelectorAll('[data-direction]'))btn.onclick=()=>{
+    inside=true;direction=+btn.dataset.direction;sync();
   };
-  function draw(t){
-    requestAnimationFrame(draw);
-    if(document.hidden||t+1<next)return;
-    next=(Math.abs(t-next)>12?t:next)+1000/30;
-    const q=lift.trial;
-    // Show the last half-second in slow motion. Replays stop before recovery.
-    const sec=start==null?0:(t-start)/1000;
-    const time=Math.min(end,sec<2?contact-.5+sec/4:contact+sec-2);
-    const pose=liftPose(lift,time);
-    // During setup, show the actual truck precisely at the initial camera pose.
-    if(!revealed&&start!=null&&time>=contact){
-      readings('actualStats',q.actual);write($('taskLine'),outcome(q));
-      $('truckPane').dataset.result=q.outcome;
-      revealed=true;go.disabled=false;write($('goLabel'),'Replay');
-    }
-    sound({state:{frame:++frame,received:t,now:time,bench:[],lift:{phase:pose.phase}}},pose,t);
-    const dt=Math.max(0,t-prevTime);prevTime=t;
-    const goal=dockingPoint(lift.bay,q);
-    gl.setScissorTest(false);gl.clear();gl.setScissorTest(true);
-    for(const [i,pane] of panes.entries()){
-      const car=pane.update(layout,lift,i?time:2.6,pose);
-      const r=pane.box;
-      if(r.height<1)continue;
-      const y=innerHeight-r.bottom;
-      gl.setViewport(r.left,y,r.width,r.height);gl.setScissor(r.left,y,r.width,r.height);
-      const target=V(car.x,1.16,car.z-.77);
-      if(i&&time>contact+1.7&&pose.phase!=='impact'&&pose.phase!=='short')target.z=car.z;
-      if(!pane.aim.lengthSq())pane.aim.copy(target);
-      pane.aim.lerp(target,1-Math.exp(-dt/115));
-      camera.aspect=r.width/r.height;
-      const dist=Math.max(innerWidth<=760?10.7:9.7,5.44/camera.aspect);
-      camera.position.setFromSphericalCoords(dist,pi/2-elevation,angle*(goal.x<0?1:-1)).add(pane.aim);
-      camera.lookAt(pane.aim);camera.updateProjectionMatrix();
-      gl.render(pane.scene,camera);
+  $('trackObjects').onclick=()=>{
+    labels=!labels;$('trackObjects').setAttribute('aria-pressed',labels);
+  };
+  $('reportToggle').onclick=()=>{
+    if(!current)return;
+    summary.hidden=!summary.hidden;
+    if(!focus)select(current.book.best??1);else sync();
+    if(!summary.hidden)summary.scrollTop=0;
+  };
+  $('dismissReport').onclick=()=>{summary.hidden=true;sync();$('reportToggle').focus()};
+  $('restoreLive').onclick=()=>{local=null;editor.finish();all();poll()};
+  async function predict(layout,previous){
+    const bay=current.bay;
+    const engine=await import(modelURL);
+    const book=engine.batch(layout,bay);
+    const comparison=previous?{...engine.clearance(layout,previous.lane),previous}:null;
+    const start=now()+(previous?0:4750);
+    local={layout,book,bay,rows:rowsFor(book),start,comparison};
+    editor.finish(previous?.lane);
+    draft=null;all();
+  }
+  async function run(change){
+    const button=change?$('changeLayout'):$('applyMove');
+    button.disabled=true;
+    try{
+      if(change){
+        const engine=await import(modelURL);
+        await predict(engine.shiftFor(current.layout.epoch+1));
+      }else await predict(draft,estimate);
+    }catch(e){console.error(e);write($('taskLine'),'Couldn’t load the model. Try again.')}
+    finally{button.disabled=false}
+  }
+  $('changeLayout').onclick=()=>{if(current)run(true)};
+  $('editFloor').onclick=()=>{
+    if(!current)return;
+    origin=focus;summary.hidden=true;reset();
+    select(current.book.best??1);
+    estimate=current.rows[focus-1].trial;
+    draft=editor.start(current.layout,estimate.lane);sync();
+  };
+  $('blockRoute').onclick=()=>editor.block(estimate.lane);
+  $('applyMove').onclick=()=>run(false);
+  function cancel(){
+    editor.finish(local?.comparison?.previous.lane);draft=null;
+    if(origin)select(origin);else all();
+  }
+  $('cancelEdit').onclick=cancel;
+  document.addEventListener('keydown',e=>{
+    if(e.key!=='Escape'||!$('introTour').hidden)return;
+    if(draft)cancel();
+    else if(!summary.hidden)$('dismissReport').click();
+    else if(focus)all();
+    else if(local)$('restoreLive').click();
+  });
+  let fetching=false,nextPoll;
+  async function poll(){
+    if(fetching)return;
+    clearTimeout(nextPoll);
+    fetching=true;
+    try{
+      if((document.hidden||local)&&live)return;
+      const res=await fetch('/warehouse?since='+(live?.key??''),{signal:AbortSignal.timeout(6000)});
+      if(!res.ok)throw Error('Warehouse unavailable');
+      const data=await res.json();
+      if(data.pending){write($('taskLine'),'Waiting for the forklift to park.');return}
+      skew=data.now-performance.now();
+      live=data.book?{...data,rows:rowsFor(data.book)}:{...live,...data};
+      if(!local&&!held){
+        const before=current;current=live;
+        if(before?.key!==current.key||before?.selected?.number!==live.selected?.number||before?.loaded?.number!==live.loaded?.number)sync();
+      }
+      $('offline').hidden=true;
+    }catch{$('offline').hidden=false}
+    finally{
+      fetching=false;
+      const boundary=live?.start+period-now();
+      const delay=boundary>0&&!local&&!document.hidden?clamp(boundary+40,150,3000):live?3000:1000;
+      nextPoll=setTimeout(poll,delay);
     }
   }
-  requestAnimationFrame(draw);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
+  function cameraFor(rect,pose){
+    const aspect=rect.width/rect.height;
+    if(inside){
+      cab.aspect=aspect;cab.fov=aspect<1?89:77;cab.updateProjectionMatrix();
+      const a=Math.sin(pose.yaw+direction*pi/2),b=Math.cos(pose.yaw+direction*pi/2);
+      // Rigid mount just above the overhead guard. Keep the horizon steady
+      // as the forks move, with the loaded carton below the line of sight.
+      cab.position.set(pose.x+a*.24,2.53,pose.z+b*.24);
+      cab.lookAt(pose.x+a*2.95,.43,pose.z+b*2.95);return cab;
+    }
+    const tilt=draft?1.3:angle,heading=draft?0:yaw;
+    const phoneHUD=focus&&!draft&&rect.width<640;
+    const v=Math.max(phoneHUD?22:17.7,(draft?18.6:20.2)/aspect)/(draft?1:zoom);
+    const rise=phoneHUD?v*17/rect.height:0;
+    overhead.top=v/2+rise;overhead.bottom=-v/2+rise;overhead.left=-aspect*v/2;overhead.right=aspect*v/2;
+    overhead.updateProjectionMatrix();
+    overhead.position.setFromSphericalCoords(36,pi/2-tilt,heading).add(center);
+    overhead.lookAt(center);overhead.updateMatrixWorld();
+    return overhead;
+  }
+  function render(t){
+    requestAnimationFrame(render);
+    if(document.hidden||!current||t<previous+32)return;
+    previous=t;
+    const wall=now(),page=current;
+    if(dim){
+      for(const pane of panes)pane.bounds=pane.el.getBoundingClientRect();
+      dim=false;
+    }
+    const delta=wall-page.start;
+    const loop=local?Math.floor(Math.max(0,delta)/period):0;
+    const elapsed=draft?8:local&&!page.comparison?(delta+4750)/1000:local?8:(wall-(page.layout.changed??0))/1000;
+    const step=draft?0:focus?(wall-selectedAt)%period:local&&delta>=0?delta%period:clamp(delta,0,period);
+    const base=local?1+(loop%3)*4:page.group;
+    const order=visibleRoutes(page.book.best,base,page.comparison?.previous.number);
+    const remaining=Math.max(0,Math.ceil((page.nextAt-wall)/1000)*1000);
+    const status=draft?'Your copy · Place boxes':local?'Your copy · 10 trials':held?'Replay · Route '+focus:
+      elapsed<4.6?'Restocking…':remaining?'New layout in '+clock(remaining):'Waiting for the truck';
+    write($('simClock'),status);
+    gl.setScissorTest(false);gl.clear();gl.setScissorTest(true);
+    for(let i=0;i<(focus?1:4);i++){
+      const pane=panes[i],rect=pane.bounds;
+      if(!rect.width||!rect.height)continue;
+      const n=focus||order[i],row=page.rows[n-1],q=row.trial;
+      pane.row=row;
+      const {lift,time,pose}=playback(row,Math.max(0,step)/1000);
+      draw(draft??page.layout,lift,time,pose,elapsed,inside);
+      const camera=cameraFor(rect,pose);
+      if(draft)editor.draw(camera,rect);
+      const bottom=canvas.clientHeight-rect.bottom;
+      gl.setViewport(rect.left,bottom,rect.width,rect.height);
+      gl.setScissor(rect.left,bottom,rect.width,rect.height);gl.render(scene,camera);
+      if(focus&&!draft)hud(camera,rect,pose,row,inside?direction:null,labels);
+      const best=page.book.best===n;
+      const label=draft?'Move boxes':inside?['Right','Front','Left','Rear'][direction+1]:best?'Fastest safe':verdict[row.reason];
+      write(pane.label,'Route '+n);
+      write(pane.status,elapsed<4.6?'Restocking':draft?label:best&&page.loaded?.bay===page.bay?'Pip loaded':label);
+      const look=draft?'edit':best?'best':row.safe?'safe':'fail';
+      if(pane.el.dataset.outcome!==look)pane.el.dataset.outcome=look;
+      write(pane.read[0],draft?'Drag a ring to move a box':'JEPA · '+(q.predictedGap<0?'Collision':cm(q.predictedGap)+' gap'));
+      write(pane.read[1],draft?'':'Check · '+(q.gap<0?'Blocked':cm(q.gap)+' gap'));
+      pane.progress.style.transform='scaleX('+clamp(step/period,0,1)+')';
+      if(!summary.hidden&&t-readAt>100){track(pose);readAt=t}
+    }
+  }
+  sync();requestAnimationFrame(render);await poll();
 }

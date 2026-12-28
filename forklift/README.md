@@ -1,16 +1,26 @@
-# Predicting a forklift pickup
+# Comparing ten forklift routes
 
-In the live lab, Pip needs a computer and empty hands to order a box. The blue warehouse shows the forecast and the yellow warehouse carries out the order. An approach can line up, stop short or hit the shelf. A collision keeps the hatch locked and costs 30 seconds. The controller takes fresh images and tries smaller movements. Only parking after a successful delivery releases a box.
+The blue room is a rehearsal. The server tests ten paths to each bay as soon as the warehouse changes. The yellow truck delivers one carton when Pip orders supplies. Pip needs empty hands at the computer, collects the fastest passing route from the blue room and loads it at the warehouse console. The controller checks the layout and tests the chosen route again. Pip can collect the carton only after the truck has parked.
 
-The replay at /forklift compares three saved setups. Choose a shelf, then try the recommended move, coasting or an alternative on the same start. The examples deliberately include a success, an impact and a short stop. The server calculates the forecasts and physics once and caches them. The replay never contacts an LLM, consumes supplies or adds a score.
+Every five minutes a restocking cart drops three cartons in the aisle. Width, shelf positions, shelf angles, lift heights, approach speeds and floor grip can change. Layouts are reproducible from the time interval. Changes wait for a pending dispatch or delivery to finish. A stale route needs a fresh check. If all paths fail, the planner retries at lower speed and Pip waits for a fresh layout if necessary. Floor cartons stay in place. The truck cannot put them back on a shelf or respond to moving hazards mid-trip.
 
-## What the model learns
+## Try the experiment
+
+Open /forklift. Four rooms replay the same warehouse at a time. Select any truck to stay with its route. The front, left, right and rear cameras share the same replay clock. The minimap stays north-up as you switch cameras. Labels and the map use simulated positions for viewers. Trial report compares predictions with independent measurements across all ten routes.
+
+Choose Move a box and block a working route. The browser loads the trained models on demand and runs a fresh batch on a local copy. No LLM request, changes to shared supplies or writes to the journal occur. The shared replays use results the server computed for the current layout. Each trial uses a fixed sequence of moves.
+
+## Predicting aisle clearance
+
+The first small JEPA was trained on 32,000 simulated moves. At rest, two identical scans measure each fallen box’s position and angle. The controller compares up to nine braking points per lane. Given the scans, speed, braking force and braking point, the model predicts how the box will sit relative to the truck after braking. The planner uses those predictions to estimate the tightest gap. The simulator computes where the truck stops using its own floor grip. The controller requires at least 16 cm of predicted and measured clearance, enough space to turn, accurate fork alignment, delivery and parking. This rule applies only to the virtual lab.
+
+Across 32 held-out layouts and four bays, 529 of 1,280 trials passed all checks. The mean absolute gap error was 5.94 cm and the worst was 41.7 cm. On 17 trials the prediction and measurement were on opposite sides of the 16 cm threshold. Every layout and bay in this test had a passing route.
+
+## Predicting fork alignment
 
 Two synthetic 144 by 96 infrared images, 150 ms apart, show a pair of reflectors. A detector measures their center and separation. A shared encoder projects those three measurements into four features. Given the two embeddings and controls for shift, drive and lift, a small network predicts the change in the embedding half a second ahead. The training loss compares the predicted and observed future embeddings. Variance and covariance terms discourage collapse. Only after that training finishes does a separate regression convert the frozen embeddings to centimeters.
 
-The server ranks 125 controls by predicted final offset. Pip sees three settings and their predicted X, Y and Z offsets. If the response omits a setting, the controller uses the top one. A retry uses the top setting at reduced gain. The physics simulation alone measures the resulting offset. A gap above 4 cm stops short. Overshooting by more than 5 cm or missing sideways or vertically by over 4 cm at the shelf causes an impact.
-
-The learned task is final alignment. Driving between stations, placing a box and parking use programmed routes. The model never receives the warehouse map, true position or hidden actuator response. It has no RGB scene understanding. It cannot train itself during a run. Retrying with smaller movements is feedback control.
+The second JEPA ranks 125 controls by predicted final offset. The simulator measures the resulting offset. A gap above 4 cm stops short. Overshooting by more than 5 cm or missing sideways or vertically by over 4 cm at the shelf causes an impact. Both models keep their weights fixed during play. The controller handles travel, pickup, delivery and parking. Neither model processes the RGB camera images shown to visitors.
 
 ## Reproduce on a CPU
 
@@ -19,6 +29,8 @@ Run from the repository root with Node 24 and uv installed. Training replaces th
 ```sh
 uv run --python 3.12 --with torch==2.8.0 --with numpy==2.2.6 python forklift/train.py
 node forklift/evaluate.mjs
+uv run --python 3.12 --with torch==2.8.0 --with numpy==2.2.6 python forklift/train.py --aisle
+node forklift/evaluate-aisle.mjs
 ```
 
-Training uses 24,000 generated transitions. With the checked-in weights, the top forecast aligned on 821 of 1,000 separate simulated approaches, compared with 836 for a calibrated controller that uses the same camera and the true equations at nominal load. Swapping camera pairs reduced alignment to 97. These are paired simulator measurements with the controller choosing its best candidate. Live LLM choices can differ. They imply no advantage over calibrated physics or performance on a real vehicle.
+Fork alignment training uses 24,000 generated transitions. With the checked-in weights, the top forecast aligned on 821 of 1,000 separate simulated approaches, compared with 836 for a calibrated controller that uses the same camera and the true equations at nominal load. Swapping camera pairs reduced alignment to 97. These are paired simulator measurements with the controller choosing its best candidate. They imply no advantage over calibrated physics or performance on a real vehicle.

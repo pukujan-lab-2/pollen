@@ -51,10 +51,15 @@ try{
     });
     req.on('error',reject);req.end(data?JSON.stringify(data):undefined);
   });
-  for(const path of ['/','/forklift','/forklift.json','/app.js','/style.css','/Space','/Manrope','/Plex','/state','/setup','/healthz','/log']){
+  for(const path of ['/','/forklift','/forklift.json','/warehouse','/fork-model.js','/app.js','/style.css','/Space','/Manrope','/Plex','/state','/setup','/healthz','/log']){
     const r=await get(path);assert.equal(r.status,200,path);assert(!r.body.includes('fake-only'));assert(r.body.length>4);
   }
-  for(const path of ['/.env','/.state/public-lab.json','/server.mjs','/fork-weights.mjs','/effects.mp3','/voice/hello'])assert.equal((await get(path)).status,404);
+  for(const path of ['/audience.json','/tools/audience-preview.mjs','/.env','/.state/public-lab.json','/server.mjs','/fork-weights.mjs','/effects.mp3','/voice/hello'])assert.equal((await get(path)).status,404);
+  const sample=JSON.parse((await get('/warehouse?bay=B')).body);
+  assert.equal(sample.book.runs.length,10);
+  assert.equal(sample.layout.debris.length,3);
+  assert.equal(sample.book.bay,'B');
+  assert.equal((await get('/warehouse?bay=foo')).status,400);
   const pages=['/','/forklift'];
   const robots=await get('/robots.txt'),map=await get('/sitemap.xml');
   assert(robots.body.includes('Sitemap: '+origin+'/sitemap.xml'));
@@ -88,7 +93,7 @@ try{
     }
   }
   for(const set of [titles,descriptions,images])assert.equal(set.size,2);
-  for(const path of ['/state','/log','/setup','/forklift.json','/healthz']){
+  for(const path of ['/state','/log','/setup','/forklift.json','/warehouse','/healthz']){
     assert.match((await get(path)).headers['x-robots-tag'],/noindex/);
   }
   assert.equal((await get('/forklift/')).headers.location,'/forklift');

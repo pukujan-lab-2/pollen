@@ -1,6 +1,7 @@
 import {T,V,pi,group,box,ball,cyl,bar,ring,point,aura,batch,chrome,white,dark,mark,canvasTexture,panel} from '../src/kit.js';
 import {colors,parts} from './grid.mjs';
-import {bays,aisle,shelfZ,hatchZ,liftPose,dockingPoint} from './fulfillment.mjs';
+import {traffic,routeLines} from './traffic.js';
+import {bays,aisle,shelfZ,hatchZ,liftPose,dockingPoint,deepZ,playback} from './fulfillment.mjs';
 
 const lilac='!#bb91ff',mint='!#69ffdc',rail='#445478',steel='#879bb8',safety='#ffb126',ink='#172640';
 function bag(parent){
@@ -74,19 +75,19 @@ function building(scene,twin){
   const lilac=twin?'!#61e3ff':'!#ffae3a';
   const shell=group(scene);
   // The warehouse floor is physically separated from the operator booth.
-  box(shell,0,-.57,-15.17,16.65,1.03,7.26,ink,.18);
-  box(shell,0,-.53,-15.17,16.75,.067,7.34,lilac);
-  box(shell,0,-.10,-15.17,16.78,.21,7.35,rail,.08);
+  box(shell,0,-.57,-19.08,16.65,1.03,15.1,ink,.18);
+  box(shell,0,-.53,-19.08,16.75,.067,15.17,lilac);
+  box(shell,0,-.10,-19.08,16.78,.21,15.17,rail,.08);
   aura(shell,0,-1.63,-14.3,26,17,twin?'#24baff':'#ff9042',.34);
-  for(let x=-7;x<=7;x++)for(let j=0;j<7;j++){
+  for(let x=-7;x<=7;x++)for(let j=0;j<15;j++){
     box(shell,x*1.08,.04,-12.08-j,1.066,.073,.99,twin?((x+j)%2?'#204763':'#265373'):((x+j)%2?'#414d70':'#465372'));
   }
-  box(shell,0,1.45,-18.53,16.63,2.88,.21,'#233158',.07);
-  box(shell,0,2.91,-18.43,16.65,.083,.116,lilac);
-  for(let i=-16;i<=16;i++)box(shell,i*.5,1.5,-18.39,.072,2.71,.067,rail);
+  box(shell,0,1.45,-26.51,16.63,2.88,.21,'#233158',.07);
+  box(shell,0,2.91,-26.43,16.65,.083,.116,lilac);
+  for(let i=-16;i<=16;i++)box(shell,i*.5,1.5,-26.39,.072,2.71,.067,rail);
   for(const sign of [-1,1]){
-    box(shell,sign*8.13,.69,-15.17,.27,1.31,7.08,rail,.045);
-    box(shell,sign*8.13,1.38,-15.17,.19,.068,7.08,lilac);
+    box(shell,sign*8.13,.69,-19.08,.27,1.31,14.92,rail,.045);
+    box(shell,sign*8.13,1.38,-19.08,.19,.068,14.92,lilac);
     for(const z of [-15.55,-13.83]){
       box(shell,sign*4.1,.097,z,6.36,.018,.048,'!#e1d8ff');
     }
@@ -96,8 +97,15 @@ function building(scene,twin){
   }
   // A matching dark tunnel at each end of the cargo link.
   box(shell,0,.11,aisle,1.42,.02,2.34,'#263951');
-  mark(shell,twin?'01   FORECAST':'02   PICKUP',0,2.12,-18.12,3.0,lilac.slice(1));
-  for(const sign of [-1,1])box(shell,sign*1.5,1.52,-18.18,.065,2.88,.22,lilac);
+  box(shell,0,4.35,-26.42,8.28,.98,.17,ink,.055);
+  mark(shell,twin?'01   JEPA SIMULATION':'02   LIVE WAREHOUSE',0,4.35,-26.31,7.89,lilac.slice(1));
+  for(const s of [-1,1]){
+    box(shell,3.86*s,3.37,-26.42,.16,1.5,.16,rail);
+    for(let i=0;i<20;i++){
+      box(shell,(i-9.5)*.785,.09,-18.1+1.01*s,.39,.02,.086,'!#ffa64a').rotation.y=.42;
+    }
+  }
+  for(const sign of [-1,1])box(shell,sign*1.5,1.52,-26.18,.065,2.88,.22,lilac);
   batch(shell);
   const gate=group(scene,2,0,-11.72);
   box(gate,0,.93,.26,1.45,1.67,.3,'!#07142a');
@@ -261,8 +269,13 @@ function incident(scene){
     });
   };
 }
-export function depot(scene,twin){
-  const {shell,packs}=building(scene,twin),drive=forklift(scene,twin),fire=twin?null:incident(scene);
+export function depot(scene,twin,objects){
+  const {shell,packs}=building(scene,twin),drive=forklift(scene,twin),fire=incident(scene);
+  if(objects)for(const [i,{pack,g}] of packs.entries()){
+    objects.push({node:g,kind:'rack',name:'Bay '+bays[i].bay,size:[2.72,3.28,1.38],y:1.53,bay:bays[i].bay});
+    objects.push({node:pack,kind:'load',name:'Load',size:[.91,.7,.84],y:.35,bay:bays[i].bay});
+  }
+  const floor=traffic(scene,objects),path=routeLines(scene,twin?'#57fff1':'#ffdf77');
   const target=group(scene),glow=twin?'!#55e6ff':'!#ffca56';
   ring(target,0,0,0,.79,.026,glow);
   for(const side of [-1,1]){
@@ -277,13 +290,15 @@ export function depot(scene,twin){
   }
   batch(axis);
   scene.traverse(o=>o.castShadow=false);
-  return (layout,lift,now,pose)=>{
+  return (layout,lift,now,pose,elapsed=9,hideAxes=false)=>{
     const trial=lift?.trial,slot=trial&&dockingPoint(lift.bay,trial);
     const factor=(layout?.width??100)/100;
     shell.scale.x=factor;
-    // The twin interpolates to the forecast only. It never sees the measured pose.
+    floor(layout,elapsed);
+    path(elapsed>=4?trial:null,pose?.phase==='blocked');
+    // Preserve the original approach view for historical checkpoints.
     let vehicle=pose;
-    if(twin){
+    if(twin&&trial?.lane==null){
       vehicle=null;
       if(trial){
         const blend=Math.min(1,Math.max(0,(now-lift.started-.36)/1.64));
@@ -293,19 +308,21 @@ export function depot(scene,twin){
     }
     drive(vehicle,now);fire?.(pose,now);
     target.visible=!!slot;
-    if(slot)target.position.set(slot.x,.104,shelfZ+.62);
-    axis.visible=!!trial&&(twin||['align','contact','impact','short'].includes(pose?.phase));
+    if(slot)target.position.set(trial.rackX??slot.x,.105,(trial.rackX==null?shelfZ:deepZ)+.62);
+    axis.visible=!hideAxes&&!!trial&&((twin&&trial.lane==null)||['align','contact','impact','short'].includes(pose?.phase));
     if(axis.visible)axis.position.set(vehicle.x+.68,vehicle.h+.12,vehicle.z-.96);
     packs.forEach(({pack,g},i)=>{
-      const moving=!twin&&pose&&lift.part===parts[i];
+      const moving=(!twin||trial?.lane!=null)&&pose&&lift.part===parts[i];
       const y=(layout?.height[i]??31)/100;
-      g.position.set(bays[i].x*factor,y-.31,shelfZ);
+      const a=(layout?.angle?.[i]??0)*pi/180;
+      g.position.set(layout?.rackX?.[i]??bays[i].x*factor,y-.31,layout?.rackX?deepZ:shelfZ);
+      g.rotation.y=a;
       pack.visible=!moving||pose.belt<.45;
       if(moving){
         pack.position.set(...pose.cargo);
         if(pose.phase==='belt')pack.position.z=-12.35+pose.belt*2.28;
-      }else pack.position.set(g.position.x,y,shelfZ);
-      pack.rotation.y=moving&&['lift','carry'].includes(pose.phase)?pose.yaw:0;
+      }else pack.position.set(g.position.x,y,g.position.z);
+      pack.rotation.y=moving&&['lift','carry','lower'].includes(pose.phase)?pose.yaw+pi:a;
     });
     return vehicle;
   };
@@ -315,6 +332,9 @@ export function warehouseScene(scene,bot){
   const warehouse=depot(group(scene,offset,0,backshift),false);
   station(scene);
   const rack=backpackRack(scene,bot),update=booth(scene),held=V();
+  const card=group(bot,0,1.15,-.6);
+  box(card,0,0,0,.78,.53,.095,'#096389',.05);
+  mark(card,'JEPA',0,.02,-.052,.89,'#64ffe1',pi);
   const payload=colors.map(c=>{
     const g=carton(scene,c);batch(g);g.traverse(o=>o.castShadow=false);return g;
   });
@@ -322,8 +342,15 @@ export function warehouseScene(scene,bot){
     rack(s.gear);
     const pose=s.lift?liftPose(s.lift,now):null;
     update(s.lift,pose);
-    twin(s.layout,s.lift,now,pose);
-    warehouse(s.layout,s.lift,now,pose);
+    card.visible=!!s.ticket?.carrying;
+    const wall=(s.wall??0)+Math.max(0,performance.now()-(s.received??0));
+    const elapsed=s.layout.changed?(wall-s.layout.changed)/1000:8;
+    const sim=s.simulation;
+    if(sim&&!s.lift){
+      const a=playback(sim,Math.max(0,(wall-sim.start)/1000));
+      twin(s.layout,a.lift,a.time,a.pose,elapsed,true);
+    }else twin(s.layout,s.lift,now,pose,elapsed,true);
+    warehouse(s.layout,s.lift,now,pose,elapsed);
     payload.forEach((box,i)=>{
       const onBelt=!!pose&&pose.belt>=.55&&s.lift.part===parts[i];
       box.visible=onBelt||!!s.hand?.box&&parts[i]===s.hand.part;

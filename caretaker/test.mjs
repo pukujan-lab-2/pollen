@@ -631,7 +631,7 @@ test('Pip has distinct sounds for loading, printing, recycling, forklift operati
 });
 
 import {syncLayout,choices,lock,measure,examples} from './dispatch.mjs';
-import {layoutFor,advance as simulate,verdict} from './dynamics.mjs';
+import {layoutFor,shiftFor,layoutPeriod,advance as simulate,verdict} from './dynamics.mjs';
 import {rank,parameters} from './forecaster.mjs';
 import {observe,markers} from './optics.mjs';
 test('camera prediction uses two marker frames and no outcome, coordinates or load',()=>{
@@ -679,12 +679,18 @@ test('a collision costs 30 seconds, records a failed trial and can recover after
   assert.deepEqual(s.reports[0].dispatches[0].trials.map(t=>t.outcome),['impact','aligned']);
   assert.equal(s.reports[0].deposits.length,1);
 });
-test('warehouse changes on real half hours and defers while planning or carrying a shipment',()=>{
-  const s=initial();syncLayout(s,1799999);assert.equal(s.layout.epoch,0);
-  syncLayout(s,1800000);assert.deepEqual(s.layout,layoutFor(1));
-  s.job={type:'dispatch'};syncLayout(s,3600000);assert.equal(s.layout.epoch,1);
-  s.job=null;s.lift={};syncLayout(s,3600000);assert.equal(s.layout.epoch,1);
-  s.lift=null;syncLayout(s,3600000);assert.equal(s.layout.epoch,2);
+test('warehouse shifts every five wall-clock minutes and waits until dispatch is complete',()=>{
+  assert.equal(layoutPeriod,300000);
+  const s=initial();syncLayout(s,layoutPeriod-1);assert.equal(s.layout.epoch,0);
+  syncLayout(s,layoutPeriod);assert.deepEqual(s.layout,{...shiftFor(1),changed:layoutPeriod});
+  s.job={type:'dispatch'};syncLayout(s,2*layoutPeriod);assert.equal(s.layout.epoch,1);
+  s.job=null;s.lift={};syncLayout(s,2*layoutPeriod);assert.equal(s.layout.epoch,1);
+  s.lift=null;syncLayout(s,2*layoutPeriod);assert.equal(s.layout.epoch,2);
+  for(let e=0;e<16;e++){
+    const a=shiftFor(e),b=shiftFor(e+1);
+    assert.notEqual(a.width,b.width);
+    for(const key of ['height','speed','rackX'])for(let i=0;i<4;i++)assert.notEqual(a[key][i],b[key][i]);
+  }
 });
 test('the replay compares alternative controls under identical conditions without forced outcomes',()=>{
   const fixtures=examples();
@@ -697,4 +703,141 @@ test('the replay compares alternative controls under identical conditions withou
     }
     assert.equal(lock(layout,bay).id,variants[0].id);
   }
+});
+
+import {book,batch,authorize,optionsFor,clearance,activeRun,testRoute,margin} from './trials.mjs';
+import {visibleRoutes,playback,trialSeconds} from './fulfillment.mjs';
+import {warehouseClock} from './warehouse-clock.mjs';
+import {publicComment} from './world.mjs';
+import {bubbleText,spokenPrefix,readSpeech} from './speech.mjs';
+
+test('one shared batch, three camera groups cover every route and always show the fastest safe one',()=>{
+  let now=6000000*layoutPeriod+7000;
+  const state={layout:shiftFor(6000000)},clock=warehouseClock(state,()=>now);
+  const page=clock.page(new URLSearchParams());
+  assert.equal(page.book.runs.length,10);assert(page.book.best);
+  assert.equal(clock.page(new URLSearchParams('bay=Q')),null);
+  const fresh=clock.page(new URLSearchParams('since='+page.key));
+  assert(!fresh.book&&!fresh.layout);
+  const seen=new Set();
+  for(let i=0;i<3;i++){
+    const v=clock.page(new URLSearchParams());
+    const a=activeRun(state.layout,now);
+    assert.equal(a.bay,v.bay);
+    const group=visibleRoutes(v.book.best,v.group);
+    assert(group.includes(a.number));
+    assert.equal(group[0],page.book.best);assert.equal(new Set(group).size,4);
+    group.forEach(n=>seen.add(n));
+    now+=trialSeconds*1000;
+  }
+  assert.equal(seen.size,10);
+  assert.notEqual(clock.page(new URLSearchParams()).bay,page.bay);
+  const saved=JSON.stringify(page);
+  state.layout=shiftFor(6000001);clock.scan();
+  assert.notEqual(clock.page(new URLSearchParams('since='+page.key)).key,page.key);
+  assert.equal(JSON.stringify(page),saved);
+});
+test('the previous winning path stays in view without dropping any alternatives',()=>{
+  for(let best=1;best<=10;best++)for(let prior=1;prior<=10;prior++){
+    const groups=[1,5,9].map(group=>visibleRoutes(best,group,prior));
+    assert(groups[0].includes(prior));
+    assert(groups.every(g=>g[0]===best&&new Set(g).size===4));
+    assert.equal(new Set(groups.flat()).size,10);
+  }
+});
+test('moved boxes really block old lanes, while untouched trials still pass',()=>{
+  const layout=shiftFor(6000000),page=book(layout,'A');
+  const old=page.runs[page.best-1],before=structuredClone(old);
+  assert(old.safe);
+  assert(testRoute(layout,'A',old.trial).safe);
+  const copy=structuredClone(layout);
+  copy.debris[old.trial.nearest].x=old.trial.lane;
+  const changed=testRoute(copy,'A',old.trial);
+  assert.equal(changed.reason,'blocked');assert(!changed.safe);assert(!changed.trial.actual);
+  const scene=playback({...changed,bay:'A'},trialSeconds);
+  assert.equal(scene.pose.phase,'blocked');assert(scene.pose.z>copy.debris[changed.trial.nearest].z);
+  assert(clearance(copy,old.trial.lane).gap<0);
+  const alt=batch(copy,'A');
+  assert(alt.best);assert.notEqual(alt.best,page.best);
+  assert.deepEqual(old,before);
+  assert.notDeepEqual(alt.runs.map(r=>r.trial.predictedGap),page.runs.map(r=>r.trial.predictedGap));
+});
+test('clearance predictions do not know floor grip, and the simulator sometimes disagrees',()=>{
+  const layout=shiftFor(6000000);
+  const dry=batch({...layout,grip:1.18},'B'),slick=batch({...layout,grip:.79},'B');
+  assert.deepEqual(dry.runs.map(r=>r.trial.predictedGap),slick.runs.map(r=>r.trial.predictedGap));
+  assert.notDeepEqual(dry.runs.map(r=>r.trial.gap),slick.runs.map(r=>r.trial.gap));
+  for(const {trial:q,safe} of [...dry.runs,...slick.runs])if(safe){
+    assert(q.predictedGap>=margin&&q.gap>=margin&&q.outcome==='aligned');
+  }
+});
+test('Pip must collect the approved route card, bring it back, park and deliver exactly one box',()=>{
+  for(const {part,bay} of bays){
+    let s=shortage(part);s.layout=shiftFor(6000000);
+    const forecasts=promptFor(s).forecasts,page=book(s.layout,bay);
+    assert.equal(forecasts[0].id,page.best);
+    assert.deepEqual(forecasts,optionsFor(s.layout,bay));
+    const command={program:['collect '+bay,'load belt','park'],say:'This route gives me room to turn.'};
+    assert.throws(()=>accept(s,{result:{...command,setting:page.best%10+1}}),/quickest/);
+    assert(!s.ticket&&!s.lift);
+    accept(s,{result:{...command,setting:page.best}});
+    assert(s.ticket&&!s.lift&&s.move.leg==='read');
+    const seen=new Set();
+    for(let i=0;i<1800&&!s.stock[part];i++){
+      const at=s.pos;
+      tick(s,.05);
+      assert(distance(s.pos,at)<=1);
+      if(s.ticket?.carrying)seen.add('card');
+      if(s.lift){
+        assert(!s.gear&&!s.ticket);
+        assert.equal(s.lift.trial.number,page.best);
+        seen.add(s.lift.phase);
+      }
+      if(i===11||i===92)s=upgrade(structuredClone(s));
+    }
+    assert.equal(s.stock[part],1);
+    for(const step of ['card','drive','contact','carry','park','ready'])assert(seen.has(step),step);
+    assert.equal(s.lastRoute.number,page.best);
+    assert.equal(s.run.dispatches[0].trials[0].outcome,'aligned');
+    assert.equal(s.run.deposits.length,1);
+  }
+});
+test('a changed layout invalidates the ticket before any dispatch',()=>{
+  const s=shortage();s.layout=shiftFor(6000000);
+  const setting=promptFor(s).forecasts[0].id;
+  accept(s,{result:{setting,program:['collect A','load belt','park'],say:'I’m bringing the route.'}});
+  tick(s,.45);assert(s.ticket.carrying);
+  const epoch=s.layout.epoch;
+  syncLayout(s,(epoch+1)*layoutPeriod);
+  assert.throws(()=>authorize(s.layout,'A',setting,epoch),/changed/);
+  tick(s,2.5);assert(!s.ticket&&!s.lift);assert.equal(s.run.dispatches.length,0);
+  assert.equal(s.stock.Copper,0);
+});
+test('only the public comment streams, with bounded first sentence and full journal copy',async()=>{
+  const line='That drip is coming from the pipe. My raincoat can sit this one out.';
+  assert.equal(bubbleText(line),'That drip is coming from the pipe.');
+  const long=Array.from({length:40},(_,i)=>'word'+i).join(' ');
+  assert.equal(publicComment(long).split(' ').length,30);
+  assert.equal(bubbleText(long).split(' ').length,14);
+  assert.equal(spokenPrefix('{"note":{"say":"ignore this "}}'),'');
+  assert.equal(spokenPrefix('{"say":"<think>hidden</think> "'),'');
+  assert.equal(publicComment('<think>private</think>'),'');
+  const data={say:line,tool:'Water blaster'};
+  const deltas=[{reasoning_content:'never display this'},...Array.from(JSON.stringify(data),content=>({content}))];
+  const payload=deltas.map(delta=>JSON.stringify({choices:[{delta}]})).concat('{"usage":{"total_tokens":88}}','[DONE]').map(x=>'data: '+x+'\r\n\r\n').join('');
+  const response=()=>new Response(new ReadableStream({start(c){
+    const bytes=new TextEncoder().encode(payload);
+    for(let i=0;i<bytes.length;i+=17)c.enqueue(bytes.slice(i,i+17));c.close();
+  }}),{headers:{'Content-Type':'text/event-stream; charset=utf-8'}});
+  const lines=[];
+  const s=initial();start(s,options);advance(s);tick(s,4);
+  const result=await ask('inspect',promptFor(s),()=>{},undefined,model,{apiKey:'fixture',
+    send:async(url,req)=>{const body=JSON.parse(req.body);assert.equal(body.stream,true);return response()},
+    onSpeech:text=>lines.push(text)});
+  assert(lines.length>2);assert.equal(lines.at(-1),bubbleText(line));
+  assert(lines.every(l=>line.startsWith(l)));assert.equal(result.tokens,88);
+  accept(s,result);assert.equal(s.run.log.at(-1).line,line);
+  assert.equal(publicState(s).remarks.at(-1).line,line);
+  const fallbackReply=await readSpeech(Response.json({choices:[{message:{content:'{}'}}]}),()=>assert.fail());
+  assert.equal(fallbackReply.choices[0].message.content,'{}');
 });

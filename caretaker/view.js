@@ -1,3 +1,4 @@
+import {gestures} from './camera.js';
 import {T,V,pi,group,box,cyl,bar,ball,ring,mark,point,aura,batch,rooms,chrome,white,dark} from '../src/kit.js';
 import {floor,room,garden,grow,trainer,island,closet,tuft} from '../src/world.js';
 import {rover} from '../src/robot.js';
@@ -61,6 +62,49 @@ function studio(scene){
   for(const [a,b] of [[[-.04,.37,-.73],[-.46,.37,.06]],[[-.46,.37,.06],[.4,.37,-.06]],[[.4,.37,-.06],[-.07,.37,.72]]])bar(dock,a,b,.108,blue);
   batch(shell);return pads;
 }
+// Floating video stays in screen space. Moving the 3D camera never drags it back.
+function floatTank(tank){
+  let drag,away,position;
+  const open=()=>tank.matches(':popover-open');
+  function place(x,y){
+    const w=innerWidth-tank.offsetWidth-10,h=innerHeight-tank.offsetHeight-10;
+    tank.style.right='auto';
+    const left=clamp(x,10,Math.max(10,w)),top=clamp(y,10,Math.max(10,h));
+    tank.style.left=left+'px';tank.style.top=top+'px';
+    return {left,top};
+  }
+  const restore=()=>{
+    if(!open())return;
+    place(position?.left??innerWidth-16-tank.offsetWidth,position?.top??(innerWidth<=760?62:94));
+  };
+  tank.addEventListener('toggle',()=>{drag=away=null;if(!open())position=null;restore()});
+  window.addEventListener('resize',restore);
+  tank.addEventListener('pointerdown',e=>{
+    if(!e.isPrimary||e.button!==0)return;
+    tank.setPointerCapture(e.pointerId);
+    drag={x:e.clientX-tank.offsetLeft,y:e.clientY-tank.offsetTop,id:e.pointerId};
+    tank.focus({preventScroll:true});
+  });
+  tank.addEventListener('pointermove',e=>{
+    if(drag?.id===e.pointerId)position=place(e.clientX-drag.x,e.clientY-drag.y);
+  });
+  tank.addEventListener('lostpointercapture',()=>drag=null);
+  tank.addEventListener('keydown',e=>{
+    const v={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];
+    if(!v)return;
+    e.preventDefault();
+    position=place(tank.offsetLeft+v[0]*16,tank.offsetTop+v[1]*16);
+  });
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&open())tank.hidePopover()});
+  // Keep the window while the viewer pans or pinches. Only an outside tap dismisses it.
+  document.addEventListener('pointerdown',e=>{
+    away=open()&&e.isPrimary&&!e.target.closest('#tank,[popovertarget="tank"]')?e:null;
+  },true);
+  document.addEventListener('pointerup',e=>{
+    if(away?.pointerId===e.pointerId&&open()&&Math.hypot(e.clientX-away.clientX,e.clientY-away.clientY)<6)tank.hidePopover();
+    away=null;
+  },true);
+}
 export function view(motion,sound){
   const canvas=$('stage'),scene=new T.Scene(),camera=new T.PerspectiveCamera(26,1,.07,530);
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
@@ -80,7 +124,8 @@ export function view(motion,sound){
   bot.traverse(o=>{o.castShadow=false});
   point(bot,0,.52,0,'#35efb9',2.3,2.25);
   const alert=point(scene,6.5,2.9,-4.8,'#ff642c',0,6);
-  const tank=$('tank'),toggle=$('tankToggle'),greenhouse=V(...rooms.grow.pin);
+  floatTank($('tank'));
+  const toggle=$('tankToggle'),greenhouse=V(...rooms.grow.pin);
   const levels=$('levels'),badges=parts.map((part,i)=>{
     const tag=document.createElement('span');tag.style.setProperty('--shade',colors[i]);tag.hidden=true;levels.append(tag);
     return {tag,part,anchor:V(-8.02+i*1.04,2.03,-4.31)};
@@ -90,7 +135,6 @@ export function view(motion,sound){
   renderer.shadowMap.needsUpdate=true;
   let w=0,h=0,mode=0,zoom=1,yaw=.31,pitch=.81,dist=43,desired=.31,elevation=.81,last=0;
   let first=true,next=0,viewX=0,viewY=0,pan=null,panScale=0;
-  const pointers=new Map();
   const look=V(),dest=V(),bubble=$('bubble'),pins=[...document.querySelectorAll('.pin')];
   const coords=v=>{const p=v.clone().project(camera);return [(p.x+1)*w/2,(1-p.y)*h/2]};
   function tick(t){
@@ -140,7 +184,7 @@ export function view(motion,sound){
     yaw+=(desired-(printing?.72:0)-yaw)*(first?1:1-Math.exp(-dt/(printing?370:210)));
     pitch+=(clamp(elevation+(dispatch?.19:0),.23,1.4)-pitch)*f;
     const room=rooms[keys[mode]],warehouse=mode===5,lobby=mode===6,supply=mode===2;
-    const target=pan??(follow?bot.position.clone().add(V(0,1.75,0)):warehouse?V(0,.83,-17.55):lobby?V(0,.81,.12):supply?V(-6.46,1.47,-4.31):room?V(room.x,1.18,room.z):V(13.4*Math.sin(yaw)*Math.cos(yaw),.27,-6.25));
+    const target=pan??(follow?bot.position.clone().add(V(0,1.75,0)):warehouse?V(0,.83,-22.35):lobby?V(0,.81,.12):supply?V(-6.46,1.47,-4.31):room?V(room.x,1.18,room.z):V(13.4*Math.sin(yaw)*Math.cos(yaw),.27,-10.7));
     const meter=$('forkMeter'),q=s.lift?.trial;
     if(dispatch){
       const twin=q&&truck.phase==='forecast';
@@ -158,7 +202,7 @@ export function view(motion,sound){
     const benchShot=follow&&!pan&&s.room===1&&!s.move&&(s.print||s.hand?.pickedAt!=null||s.hand?.dropAt!=null);
     if(benchShot)target.set(s.stage==='discard'?4.04:5.93,1.51,4.35);
     look.lerp(target,first?1:pan?1-Math.exp(-dt/37):follow?1-Math.exp(-dt/(dispatch?195:benchShot?185:103)):f);
-    const scale=Math.min(span/(supply?5.85:warehouse?41:dispatch?mobile?5.8:10.3:follow?(mobile?5.35:10):focus?10.8:mobile?42.4:41.3),vertical/(supply?4.9:warehouse?15.1:dispatch?9.3:follow?7.45:focus?8.4:mobile?29:30));
+    const scale=Math.min(span/(supply?5.85:warehouse?41:dispatch?mobile?5.8:10.3:follow?(mobile?5.35:10):focus?10.8:mobile?42.4:41.3),vertical/(supply?4.9:warehouse?18.2:dispatch?9.3:follow?7.45:focus?8.4:mobile?37:36));
     const targetDist=h/(2*Math.max(1,scale)*Math.tan(13*pi/180))/zoom;
     dist+=(targetDist-dist)*f;
     camera.position.setFromSphericalCoords(dist,pi/2-pitch,yaw).add(look);
@@ -170,9 +214,9 @@ export function view(motion,sound){
     // Leave the warehouse controls and the forklift visible while Pip talks.
     const railEdge=mobile?6:$('tools').getBoundingClientRect().right+8;
     const aside=operating&&bx>bW+railEdge+39&&focus;
-    const offset=aside?bW/2+49:mobile&&!focus?(r?.scene&&bx>w*.55?bW/2-16:34):0;
+    const bubbleOffset=aside?bW/2+49:mobile&&!focus?(r?.scene&&bx>w*.55?bW/2-16:34):0;
     const left=span>bW+railEdge+12?railEdge:6;
-    const anchorX=Math.round(clamp(bx-offset,bW/2+left,span-bW/2-6)),y=Math.round(by+(aside?33:-5));
+    const anchorX=Math.round(clamp(bx-bubbleOffset,bW/2+left,span-bW/2-6)),y=Math.round(by+(aside?33:-5));
     const history=$('history'),stack=history.offsetHeight;
     const upper=y-top-bH,lower=h-bottom-coords(bot.position)[1]-11-bH;
     const flip=!aside&&(upper<0&&lower>upper||upper<stack+6&&lower>upper+16||operating&&lower>=0);
@@ -206,7 +250,7 @@ export function view(motion,sound){
       tag.style.transform='translate3d('+cx+'px,'+(cy-7)+'px,0) translate(-50%,-100%)';
     });
     // Only the small scene icon follows the greenhouse. The preview opens on demand.
-    const [gx,gy]=coords(greenhouse),open=tank.matches(':popover-open');
+    const [gx,gy]=coords(greenhouse);
     const onScreen=gx>=-8&&gx<=span+8&&gy<h-bottom+16&&gy>top-32;
     toggle.hidden=!r?.scene||!onScreen||mobile&&!dock.hidden;
     const tx=clamp(gx,32,span-32);
@@ -216,14 +260,10 @@ export function view(motion,sound){
         ty=Math.max(top+25,rect.top-31);
       toggle.style.left=tx+'px';toggle.style.top=ty+'px';
     }
-    if(open){
-      const tw=Math.round(Math.min(355,span-24,Math.max(150,(vertical-20)*2.4))),th=tw*.4+3;
-      const over=!toggle.hidden&&ty-th-36>top;
-      const px=clamp(over?tx:span/2,tw/2+12,span-tw/2-12);
-      const py=over?ty-th-34:!toggle.hidden&&ty+th+35<h-bottom?ty+34:h-bottom-th-7;
-      tank.style.width=tw+'px';tank.style.left=px+'px';tank.style.top=clamp(py,top,h-bottom-th)+'px';
-      tank.style.setProperty('--pointer',clamp(over?tx-px:0,-tw/2+18,tw/2-18)+'px');
-      tank.classList.toggle('below',!over&&py===ty+34);
+    const [sx,sy]=coords(V(-offset,4.3,-26.42+backshift)),pin=$('simPin');
+    pin.hidden=sx<44||sx>span-44||sy<top-25||sy>h-bottom-2||(!dock.hidden&&mobile);
+    if(!pin.hidden){
+      pin.style.left=sx+'px';pin.style.top=Math.max(top+16,sy-13)+'px';
     }
     pins.forEach((el,i)=>{
       let [u,v]=coords(i===4?V(0,1.9,-14.45):V(...rooms[keys[i+1]].pin));
@@ -258,33 +298,10 @@ export function view(motion,sound){
       $('map').setAttribute('aria-pressed','false');$('mapText').textContent='All rooms';
     }
     const a=Math.cos(yaw),b=Math.sin(yaw),depth=-dy/Math.max(.4,Math.sin(pitch));
-    pan.x=clamp(pan.x+(-a*dx+b*depth)*panScale,-10,10);
-    pan.z=clamp(pan.z+(b*dx+a*depth)*panScale,-19,8);
+    pan.x=clamp(pan.x+(-a*dx+b*depth)*panScale,-20,20);
+    pan.z=clamp(pan.z+(b*dx+a*depth)*panScale,-32,8);
   }
   const orbit=(dx,dy)=>{desired-=dx*.007;elevation=clamp(elevation+dy*.006,.23,1.4)};
-  canvas.oncontextmenu=e=>e.preventDefault();
-  canvas.onpointerdown=e=>{
-    canvas.setPointerCapture(e.pointerId);
-    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,pan:e.pointerType==='touch'||e.shiftKey||e.button!==0});
-  };
-  canvas.onlostpointercapture=canvas.onpointerup=canvas.onpointercancel=e=>pointers.delete(e.pointerId);
-  canvas.onpointermove=e=>{
-    const p=pointers.get(e.pointerId);if(!p)return;
-    const dx=e.clientX-p.x,dy=e.clientY-p.y;
-    if(pointers.size===2){
-      const q=[...pointers.values()].find(o=>o!==p);
-      const before=Math.hypot(p.x-q.x,p.y-q.y),after=Math.hypot(e.clientX-q.x,e.clientY-q.y);
-      if(before>15&&after>15)zoom=clamp(zoom*after/before,.68,2.3);
-      orbit(dx/2,-dy/2);
-    }else if(pointers.size===1){
-      if(p.pan)slide(dx,dy);else orbit(dx,dy);
-    }
-    p.x=e.clientX;p.y=e.clientY;
-  };
-  canvas.onwheel=e=>{
-    e.preventDefault();
-    if(!e.ctrlKey&&!e.metaKey&&e.deltaMode===0&&(e.deltaX||Math.abs(e.deltaY)!==100))slide(-e.deltaX,-e.deltaY);
-    else zoom=clamp(zoom*Math.exp(-e.deltaY*(e.ctrlKey?.008:e.deltaMode?.05:.0014)),.68,2.3);
-  };
+  gestures(canvas,{slide,orbit,scale:k=>{zoom=clamp(zoom*k,.68,2.3)}});
   requestAnimationFrame(tick);return set;
 }

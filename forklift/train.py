@@ -1,6 +1,7 @@
 """Train a small joint embedding predictor on the CPU, then calibrate its readout."""
 from pathlib import Path
-import json, subprocess, time
+import json, subprocess, time, sys
+route = '--aisle' in sys.argv
 import torch
 import numpy as np
 from torch import nn
@@ -9,7 +10,7 @@ torch.manual_seed(117)
 torch.set_num_threads(1)
 torch.use_deterministic_algorithms(True)
 start = time.time()
-data = subprocess.check_output(['node', root/'samples.mjs'])
+data = subprocess.check_output(['node', root/('aisle-samples.mjs' if route else 'samples.mjs')])
 D = torch.from_numpy(np.frombuffer(data, dtype='<f4').copy().reshape(-1, 15))
 # No position targets enter training of E or P. The same E sees both views.
 enc = nn.Sequential(nn.Linear(3,16),nn.SiLU(),nn.Linear(16,4))
@@ -50,6 +51,6 @@ with torch.no_grad():
         return [[layer.weight.tolist(),layer.bias.tolist()] for layer in net if isinstance(layer,nn.Linear)]
     model = dict(encoder=export(enc),predictor=export(pred),probe=[[beta[:-1].T.tolist(),beta[-1].tolist()]])
     parity = dict(inputs=D[0,:9].tolist(),expected=out[0].tolist())
-(root/'parity.json').write_text(json.dumps(parity)+'\n')
-(root.parent/'caretaker'/'fork-weights.mjs').write_text('export default '+json.dumps(model,separators=(',',':'))+';\n')
+(root/('aisle-parity.json' if route else 'parity.json')).write_text(json.dumps(parity)+'\n')
+(root.parent/'caretaker'/('aisle-weights.mjs' if route else 'fork-weights.mjs')).write_text('export default '+json.dumps(model,separators=(',',':'))+';\n')
 print('CPU seconds', round(time.time()-start,2))

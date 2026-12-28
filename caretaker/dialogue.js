@@ -1,3 +1,4 @@
+import {bubbleText} from './speech.mjs';
 // Small original visor portraits. Expression is selected by game events only.
 const faces={
   calm:['#39edbe','M16 22v4m12-4v4','M20 27q2 2 4 0'],
@@ -23,26 +24,47 @@ export function portrait(face){
     <path d="${eyes}" fill="none" stroke="${color}" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6"/>
     <path d="${mouth}" stroke="${color}" stroke-width="1.7" stroke-linecap="round" fill="none"/>${accent}</svg>`;
 }
-let key='';
+let key='',timer,writing=false;
 export function dialogue(s,waiting){
-  const speech=document.getElementById('speech'),history=document.getElementById('history');
-  const recent=waiting||s.sleeping?[]:s.chat??[];
-  const latest=recent.at(-1);
-  const line=waiting?'I’ll check the plants as soon as the scene is ready.':s.speech;
-  const id=[s.run?.id,latest?.id,line,s.sleeping].join('/');
+  const speech=document.getElementById('speech'),history=document.getElementById('history'),text=document.getElementById('say');
+  const replies=(s.remarks??[]).filter(item=>s.now-item.at<22).map(m=>({...m,line:bubbleText(m.line)}));
+  const answering=!!s.job&&!s.job.nextTry&&!s.job.fault&&s.job.type!=='scene';
+  const partial=answering?s.speaking:null;
+  // Keep a final dock comment on screen long enough to read before the countdown.
+  const lastReply=replies.at(-1);
+  const sleep=s.sleeping&&(!lastReply||s.now-lastReply.at>=6);
+  document.getElementById('sleep').hidden=!sleep;speech.hidden=sleep;
+  const recent=waiting||sleep?[]:replies.length?replies:s.chat??[];
+  const latest=recent.at(-1),thinking=answering&&!partial;
+  const line=thinking?'Thinking':partial?.line??(waiting?'I’ll check the plants as soon as the scene is ready.':latest?.line??s.speech);
+  const speaker=partial?.speaker??(!answering&&latest?.speaker);
+  const id=[s.run?.id,latest?.id,line,sleep,answering,speaker].join('/');
   if(id===key)return;
   key=id;
-  const face=latest?.face??'calm';
+  speech.querySelector('strong').textContent=speaker?'Pip · '+speaker:'Pip';
+  const face=answering?'thinking':latest?.face??'calm';
   speech.querySelector('.avatar').innerHTML=portrait(face);
-  document.getElementById('say').textContent=line;
-  const older=recent.slice(0,-1).filter((m,i)=>s.now-recent[i+1].at<10);
+  speech.classList.toggle('thinking',thinking);
+  clearTimeout(timer);
+  const animate=speaker&&!sleep&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const keepPrefix=writing&&line.startsWith(text.textContent);
+  writing=!!partial;
+  if(!animate||!keepPrefix)text.textContent=animate?'':line;
+  function word(){
+    const remaining=line.slice(text.textContent.length);
+    if(remaining)text.textContent+=remaining.match(/^\s*\S+/)?.[0]??remaining;
+    const more=text.textContent.length<line.length;
+    speech.classList.toggle('writing',!!(more||partial));
+    if(more)timer=setTimeout(word,108);
+  }
+  word();
+  const older=recent.slice(0,answering?recent.length:-1).slice(-2).filter(m=>s.now-m.at<13);
   const keep=new Set(older.map(m=>String(m.id)));
   for(const el of [...history.children])if(!keep.has(el.dataset.id))el.remove();
   for(const item of older){
     if([...history.children].some(el=>el.dataset.id===String(item.id)))continue;
     const el=document.createElement('span');
-    el.textContent=item.line;
-    el.dataset.id=item.id;
+    el.textContent=item.line;el.dataset.id=item.id;
     history.append(el);
     el.onanimationend=()=>el.hidden=true;
   }

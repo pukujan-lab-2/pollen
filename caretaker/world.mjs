@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {clean,sceneSpec,model} from './mistral.mjs';
 import {rooms,parts,tools,capacity,doors,travel,hallway,formula,blocks,equal,distance,stepDuration} from './grid.mjs';
 import {choices,lock,measure,record} from './dispatch.mjs';
+import {authorize,optionsFor} from './trials.mjs';
 import {layoutFor} from './dynamics.mjs';
 import {bays,liftPose,pickup} from './fulfillment.mjs';
 export {rooms,parts,tools,travel};
@@ -52,8 +53,18 @@ export function recipe(s){
 function sentence(text){
   return text.charAt(0).toUpperCase()+text.slice(1)+(/[.!?]$/.test(text)?'':'.');
 }
+export function publicComment(value){
+  const line=clean(value,512);
+  if(!line||/<\/?(?:think|analysis|reasoning)\b/i.test(value))return '';
+  const words=line.split(' ');
+  if(words.length<=30&&line.length<=220)return line;
+  const trimmed=words.slice(0,30).join(' ').slice(0,220);
+  const end=Math.max(...['.','!','?'].map(c=>trimmed.lastIndexOf(c)));
+  if(end>=24)return trimmed.slice(0,end+1);
+  return (trimmed.length===220?trimmed.replace(/\s?\S+$/,''):trimmed).trim()+'…';
+}
 function say(s,line,speaker='Routine',face='calm'){
-  s.speech=clean(line,115);s.speaker=speaker;
+  s.speech=clean(line,221);s.speaker=speaker;
   s.lineId=(s.lineId??0)+1;
   const event={at:s.now,room:s.room,block:s.pos,speaker,line:s.speech,face,id:s.lineId};
   s.events.push(event);s.events=s.events.slice(-50);
@@ -84,7 +95,7 @@ export function promptFor(s){
     case 'dispatch':
       if(!at(s,5)||s.gear||s.hand||s.lift||!parts.includes(r.restockPart)||s.stock[r.restockPart]>=capacity)break;
       return {target:r.restockPart,bays:bays.map(({bay,part})=>({bay,part})),forklift:'parked',belt:'clear',
-        forecasts:choices(s.layout,bays.find(b=>b.part===r.restockPart).bay)};
+        forecasts:(s.layout.debris?optionsFor:choices)(s.layout,bays.find(b=>b.part===r.restockPart).bay)};
     case 'reflect':
       if(s.room!==4||s.move||!r.verified)break;
       return {event:r.hazard,worked:r.tool,ineffective:r.failed,observation:r.scene.fixed,previousNote:observed(s),suppliesDelivered:r.deposits};
@@ -154,7 +165,7 @@ export function practiceClock(s,clock=()=>performance.now(),random=Math.random){
 export function accept(s,answer){
   const r=s.run,type=s.job.type,a=answer.result,requestData=promptFor(s);
   const actual=answer.model??s.job.model??model,who=actual===model?'DeepSeek':'Mistral';
-  const line=clean(a?.say,100);
+  const line=publicComment(a?.say);
   if(type!=='scene'&&!line)throw Error('No public update');
   if(type==='scene'){
     beginScene(s,sceneSpec(a,r));
@@ -178,9 +189,15 @@ export function accept(s,answer){
     const commands=['collect '+bay,'load belt','park'];
     if(!Array.isArray(a.program)||a.program.length!==commands.length||commands.some((v,i)=>v!==a.program[i]))
       throw Error('Use the matching bay, load the belt, then park');
-    const trial=lock(s.layout,bay,0,a.setting);
-    r.dispatches.push({part,bay,at:s.now,commands,selection:a.setting==null?'controller':'Pip',trials:[record(trial,s.now)]});
-    s.lift={part,bay,started:s.now,phase:'forecast',trial};
+    if(s.layout.debris){
+      authorize(s.layout,bay,a.setting,s.layout.epoch);
+      s.ticket={part,bay,commands,epoch:s.layout.epoch,number:a.setting};
+      beginWalk(s,5,blocks(doors[5],[-2,-10]),'read');
+    }else{
+      const trial=lock(s.layout,bay,0,a.setting);
+      r.dispatches.push({part,bay,at:s.now,commands,selection:a.setting==null?'controller':'Pip',trials:[record(trial,s.now)]});
+      s.lift={part,bay,started:s.now,phase:'forecast',trial};
+    }
     say(s,line,who);
   }else if(type==='reflect'){
     if(!['keep','replace','forget'].includes(a.operation)||(a.operation==='replace'&&!clean(a.note)))throw Error('Bad note');
@@ -255,6 +272,24 @@ function step(s,dt){
     m.spent=0;m.duration=stepDuration(next,m.path[m.index+1]);return;
   }
   s.room=m.to;s.move=null;
+  if(m.leg==='read'){
+    s.ticket.carrying=true;
+    say(s,'I’ve got route '+s.ticket.number+' from the JEPA room. Taking it to the forklift console.','Warehouse');
+    s.wait=1.6;return;
+  }
+  if(m.leg==='load'){
+    const {bay,part,commands,number,epoch}=s.ticket;
+    s.ticket=null;
+    if(epoch!==s.layout.epoch){
+      say(s,'The shelves moved. I need a fresh route.','Warehouse');s.wait=1;return;
+    }
+    const trial=authorize(s.layout,bay,number,epoch);
+    s.run.dispatches.push({part,bay,at:s.now,commands,selection:'Pip',number,epoch,
+      clearance:trial.gap,predictedClearance:trial.predictedGap,trials:[record(trial,s.now)]});
+    s.lastRoute={epoch,bay,number,part,at:s.now};
+    s.lift={part,bay,started:s.now,phase:'forecast',trial};
+    say(s,'Route '+number+' loaded. Sending the yellow forklift for '+part.toLowerCase()+'.','Warehouse');return;
+  }
   if(m.leg==='hatch'){
     if(!equal(s.pos,pickup)||s.room!==5||s.hand||s.gear||s.lift?.phase!=='ready'||
        liftPose(s.lift,s.now).phase!=='ready')throw Error('Pickup hatch is locked');
@@ -331,9 +366,17 @@ function supply(s){
     if(s.stage==='restock')r.orders.shift();
     return;
   }
+  if(s.ticket){
+    beginWalk(s,5,blocks([-2,-10],doors[5]),'load');return;
+  }
   if(s.lift){operate(s);return}
   if(equip(s,null))return;
   if(route(s,5,`I’ll use the warehouse computer to fetch ${part.toLowerCase()}.`))return;
+  if(s.layout.changed&&Date.now()<s.layout.changed+5000){s.wait=.4;return}
+  if(s.layout.debris&&!optionsFor(s.layout,bays.find(b=>b.part===part).bay).length){
+    if(s.noRoute!==s.layout.epoch)say(s,'No safe route. I’ll wait for the next reset.','Warehouse');
+    s.noRoute=s.layout.epoch;s.wait=2;return;
+  }
   say(s,'I’ll check the shelves from this console.','Warehouse');request(s,'dispatch');
 }
 function work(s){
@@ -487,7 +530,7 @@ export function tick(s,delta){
     }
     if(s.move){step(s,dt);continue}
     // Finish a forklift cycle and deliver its cargo before leaving for a patrol.
-    if(!s.lift&&!s.hand?.box&&['work','restock','home'].includes(s.stage)&&s.room!==3&&s.patrolRemaining<=eps){
+    if(!s.lift&&!s.ticket&&!s.hand?.box&&['work','restock','home'].includes(s.stage)&&s.room!==3&&s.patrolRemaining<=eps){
       s.wait=0;go(s,3,'Time to check the plants!');continue;
     }
     if(s.wait>eps){s.wait-=dt;continue}
@@ -524,7 +567,10 @@ export function publicState(s){
   const {queue,reports,notes,lastScene,practiceArt,run:r,events,letters,lastReview,nextMailAt,...world}=s;
   // Include short-lived lines even when two actions land between heartbeats.
   const chat=events.slice(-3).filter(e=>e.id).map(({id,at,line,face})=>({id,at,line,face}));
-  return {...world,chat,lastLetter:letters?.[0]?.id??null,sleeping:s.stage==='idle'&&at(s,4),run:r?{id:r.id,automatic:!!r.automatic,reusedArt:!!r.reusedArt,hazard:r.hazard,remedy:r.remedy,tool:r.tool,custom:r.custom,scene:r.scene,seen:r.seen,
+  // Keep the model's visitor-facing comments readable between rapid tool events.
+  const remarks=(r?.log??events).filter(e=>['DeepSeek','Mistral'].includes(e.speaker)).slice(-3)
+    .map(({id,at,line,face,speaker})=>({id,at,line,face,speaker}));
+  return {...world,chat,remarks,lastLetter:letters?.[0]?.id??null,sleeping:s.stage==='idle'&&at(s,4),run:r?{id:r.id,automatic:!!r.automatic,reusedArt:!!r.reusedArt,hazard:r.hazard,remedy:r.remedy,tool:r.tool,custom:r.custom,scene:r.scene,seen:r.seen,
     usage:r.usage,blocks:r.blocks,orders:r.orders,decision:r.decision,restockPart:r.restockPart,shortages:r.shortages,
     intent:r.intent,recipe:r.order,plan:r.instructions,elapsed:r.elapsed,drawingSeconds:r.drawingSeconds??0,stable:r.full?s.now-r.full:0,healed:r.fixed?s.now-r.fixed:null}:null,
     pending:queue.length,report:reports.length?{id:reports[0].id,title:reports[0].hazard,seconds:reports[0].seconds,trips:reports[0].trips,attempts:reports[0].attempts,usage:reports[0].usage}:null};
