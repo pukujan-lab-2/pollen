@@ -966,3 +966,17 @@ test('the patrol changes depth and width, pauses and avoids boxes',()=>{
   assert(path.some(p=>p.paused));
   assert(path.every(p=>layout.debris.every(b=>Math.hypot(p.x-b.x,p.z-b.z)>1)));
 });
+
+test('restore upgrades a pre-QR layout only after the active truck parks',()=>{
+  const s=initial(),ms=layoutPeriod*12+7000;
+  syncLayout(s,ms);
+  const old=s.layout;
+  delete old.crew;
+  for(const b of old.debris)delete b.parcel;
+  s.lift={};syncLayout(s,ms+1000);assert.equal(s.layout,old);
+  s.lift=null;syncLayout(s,ms+2000);
+  assert.notEqual(s.layout,old);assert.equal(s.layout.epoch,old.epoch);
+  assert.ok(s.layout.crew>=4&&s.layout.debris.every(b=>b.parcel));
+  const upgraded=s.layout;
+  syncLayout(s,ms+3000);assert.equal(s.layout,upgraded);
+});

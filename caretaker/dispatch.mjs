@@ -8,7 +8,9 @@ import {bays} from './fulfillment.mjs';
 export function syncLayout(s,ms,generate=shiftFor){
   if(s.lift||s.job?.type==='dispatch')return;
   const epoch=Math.floor(ms/layoutPeriod);
-  if(s.layout?.epoch!==epoch||!s.layout.debris){
+  // A saved pre-QR layout can still be in the current five-minute window.
+  // Only replace it between dispatches, when no truck owns that floor.
+  if(s.layout?.epoch!==epoch||!s.layout.debris||!s.layout.crew||s.layout.debris.some(o=>!o.parcel)){
     s.patrolAnchor=null;
     s.playAnchor=null;
     s.layout={...generate(epoch),changed:ms,since:s.now};
