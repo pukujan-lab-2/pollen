@@ -62,7 +62,7 @@ function studio(scene){
   batch(shell);return pads;
 }
 export function view(motion,sound){
-  const canvas=$('stage'),scene=new T.Scene(),camera=new T.PerspectiveCamera(26,1,.07,210);
+  const canvas=$('stage'),scene=new T.Scene(),camera=new T.PerspectiveCamera(26,1,.07,530);
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
   renderer.setClearColor(0,0);
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
@@ -140,7 +140,7 @@ export function view(motion,sound){
     yaw+=(desired-(printing?.72:0)-yaw)*(first?1:1-Math.exp(-dt/(printing?370:210)));
     pitch+=(clamp(elevation+(dispatch?.19:0),.23,1.4)-pitch)*f;
     const room=rooms[keys[mode]],warehouse=mode===5,lobby=mode===6,supply=mode===2;
-    const target=pan??(follow?bot.position.clone().add(V(0,1.75,0)):warehouse?V(0,.83,-17.55):lobby?V(0,.81,.12):supply?V(-6.46,1.47,-4.31):room?V(room.x,1.18,room.z):V(-1.35,.27,-6.25));
+    const target=pan??(follow?bot.position.clone().add(V(0,1.75,0)):warehouse?V(0,.83,-17.55):lobby?V(0,.81,.12):supply?V(-6.46,1.47,-4.31):room?V(room.x,1.18,room.z):V(13.4*Math.sin(yaw)*Math.cos(yaw),.27,-6.25));
     const meter=$('forkMeter'),q=s.lift?.trial;
     if(dispatch){
       const twin=q&&truck.phase==='forecast';
