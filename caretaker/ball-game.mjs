@@ -102,7 +102,7 @@ export function ballGame(layout,seed=layout.epoch){
     const edge=side*(Math.abs(Math.cos(a))+Math.abs(Math.sin(a)))/2;
     const cm=100*(opening-parcel.height-fit.lift);
     const ok=cm>=3&&edge+lateral<slotWidth/2;
-    fitCheck={...fit,checked:cm,ok,kind,slot,bay,parcel:parcel.id};
+    fitCheck={fit,checked:cm,ok,kind,slot,bay,scan:signal.task.scan};
     return ok;
   }
   function moveTruck(){

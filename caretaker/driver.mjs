@@ -35,10 +35,11 @@ function updateMap(view,memory){
     const tag='crate'+i,c=points[tag],e=points[tag+'R'],old=memory.boxes[i];
     if(c){
       const yaw=e?Math.atan2(c.z-e.z,e.x-c.x):old?.yaw??0;
-      const moving=old&&old.age===0&&distance(c,old)>.012&&distance(c,old)<.54;
+      const tracked=old?.age===0&&c.track===old.track&&distance(c,old)<.54;
+      const moving=tracked&&distance(c,old)>.012;
       const scan=c.scan??memory.codes.get(c.track);
       if(c.scan&&c.track!=null)memory.codes.set(c.track,c.scan);
-      memory.boxes[i]={...c,scan,i,age:0,yaw,vx:moving?(c.x-old.x)*10:0,vz:moving?(c.z-old.z)*10:0};
+      memory.boxes[i]={...c,scan,i,age:0,tracked,yaw,vx:moving?(c.x-old.x)*10:0,vz:moving?(c.z-old.z)*10:0};
     }else if(old){old.age++;old.vx=old.vz=0}
     const o=memory.boxes[i];if(o&&o.age<30)boxes.push(o);
   }
@@ -80,6 +81,25 @@ function plan(p,goal,map,still){
   }
   const route=[];for(let i=1;i;i=back[i])route.unshift(points[i]);return route;
 }
+// Compare a helmet forecast only to a later sighting of the same helmet.
+// Any break in visibility drops the pending checks for that person.
+function watchHelmet(track,point){
+  const {history,pending,scores}=track;
+  history.push(point);
+  if(history.length>5)history.shift();
+  if(history.length<5)return {point,path:[],scores};
+  const path=predictWalk(history[0],history[2],point);
+  // Straight-line baseline uses the same 0.4 s observation window.
+  const straight={x:point.x+2.5*(point.x-history[0].x),z:point.z+2.5*(point.z-history[0].z)};
+  pending.push({predicted:path[3],straight});
+  if(pending.length>10){
+    const before=pending.shift();
+    scores.push({je:distance(before.predicted,point),baseline:distance(before.straight,point),
+      predicted:before.predicted,observed:point});
+    if(scores.length>60)scores.shift();
+  }
+  return {point,path,scores};
+}
 export function driver(){
   const read=odometer(),memory={edge:5,low:-22,high:-16,boxes:[],stations:[],slots:[],codes:new Map()};
   let history=[],helmets=new Map(),tick=0,blind=0,loss=0,stops=0,lastReason='',checks=0;
@@ -96,13 +116,18 @@ export function driver(){
     for(let i=0;i<5;i++){
       const point=points['helmet'+(i||'')];
       if(!point){helmets.delete(i);continue}
-      const h=[...(helmets.get(i)??[]).slice(-4),point];
-      helmets.set(i,h);
-      tracks[i]={point,path:h.length===5?predictWalk(h[0],h[2],point):[]};
+      if(!helmets.has(i))helmets.set(i,{history:[],pending:[],scores:[]});
+      tracks[i]=watchHelmet(helmets.get(i),point);
     }
     const human=tracks[0]?.path??[];
     const measured=history.length===3;
-    const path=measured?forecast(history,map):[],base=measured?forecast(history,map,true):[];
+    const path=measured?forecast(history,map):[];
+    const base=forecast(history,map,true,boxes=>{
+      for(const [i,box] of boxes.entries()){
+        const now=map.boxes[i];
+        if(now.tracked&&!now.age)now.shift=distance(now,box);
+      }
+    });
     const speed=measured?error(history[2],history[1])*10:0;
     const settled=measured&&speed<.13&&b.y<.36;
     // Score forecasts only when the corresponding later observation arrives.
@@ -180,7 +205,7 @@ export function driver(){
     if(retreat)retreat--;
     if(!drive&&reason!==lastReason&&reason!=='Turning')stops++;
     lastReason=reason;
-    return {task,drive:drive*rev,turn,reason,path,base,history,route,view,checks,
+    return {task,forks:packet.forks,drive:drive*rev,turn,reason,path,base,history,route,view,checks,
       map,stops,scores,human,tracks,conflict,threat,settled,speed,leg,loss,blind};
   };
 }

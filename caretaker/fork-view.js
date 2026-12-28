@@ -13,7 +13,7 @@ const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 const write=(el,s)=>{if(el.textContent!==s)el.textContent=s};
 const clock=ms=>[Math.floor(ms/60000),Math.floor(ms/1000)%60].map(n=>String(n).padStart(2,'0')).join(':');
 const period=trialSeconds*1000;
-const modelURL='/fork-model.js?v=glass1';
+const modelURL='/fork-model.js?v=sensors1';
 const rowsFor=book=>book.runs.map(row=>({...row,bay:book.bay}));
 function tile(grid,click){
   const el=document.createElement('button');
@@ -119,13 +119,14 @@ export async function showReplay(sound){
     if(!focus||inside)editor.hide();
     else if(current)editor.start(practice??pending??current.layout);
     $('undoCrate').hidden=!focus||inside||!undo;
-    $('ballReport').hidden=!game;
+    $('ballReport').hidden=$('sensorTabs').hidden=!game;
     $('reading').hidden=$('trialRows').hidden=!!game;
     canvas.setAttribute('aria-label',game?'Warehouse sensor run. Flick the ball to throw it.':'JEPA warehouse trials. Choose a room to follow its forklift.');
     $('dropBall').setAttribute('aria-pressed',!!game);
     $('dropBall').querySelector('span').textContent=game?'Drop again':'Drop ball';
     $('dropBall').title=game?'Drop the ball again near the inspector':'Start a private run with the ball';
     const label=game?'Sensor report':'Trial report';
+    $('dismissReport').setAttribute('aria-label','Close '+label.toLowerCase());
     $('trialSummary').setAttribute('aria-label',label);
     $('trialSummary').querySelector('h2').textContent=label;
     $('reportToggle').querySelector('span').textContent=game?'Sensor report':'Trial report';

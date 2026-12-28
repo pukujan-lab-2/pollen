@@ -470,7 +470,8 @@ body:has(#introTour:not([hidden])) #clock{opacity:.48}
 #forkBar #editFloor:hover{background:#94ffe2}
 #blockRoute{color:#ffbc83}
 #trialSummary{grid-row:2;grid-column:2;display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto;overscroll-behavior:contain;padding:16px 20px;pointer-events:auto;scrollbar-width:thin;background-color:#10223b}
-#trialSummary .row{position:sticky;top:-16px;z-index:2;background:#15283e;padding:5px 0}
+#trialSummary .reportHead{position:sticky;top:-16px;z-index:2;flex:none;background:#15283e;padding:5px 0}
+#trialSummary .row{flex-shrink:0}
 #trialSummary h2{font-size:23px}
 #trialSummary h3{font-size:15px;margin:16px 0 5px}
 #trialSummary p{font-size:13px;line-height:1.42}
@@ -521,7 +522,6 @@ body:has(#introTour:not([hidden])) #clock{opacity:.48}
  #replay.reading{grid-template-columns:1fr;grid-template-rows:110px minmax(110px,1fr) minmax(80px,36dvh) 0 60px;row-gap:5px}
  #replay.reading #taskLine,#replay.reading #simStatus{display:none}
  #trialSummary{grid-row:3;grid-column:1/3;border-radius:16px;padding:12px 16px}
- #trialSummary .row{top:-12px}
  #trialRows{grid-template-columns:repeat(5,1fr);gap:4px}
  #replay.reading #forkBar{grid-row:5}
  #replay.reading #roomsGrid{grid-column:1/3}
@@ -567,7 +567,7 @@ body:has(#introTour:not([hidden])) #clock{opacity:.48}
 .scrollHint{display:block;margin-top:9px;font-size:11px;color:#bcdaff}
 @media(max-width:760px){
  #trialSummary{gap:5px}
- #trialSummary .row{padding:0}
+ #trialSummary .reportHead{padding:0}
  #trialSummary h2{font-size:20px}
  #trialSummary h3{margin-top:7px}
  #trialSummary p{font-size:12px}
@@ -702,21 +702,51 @@ body:has(#introTour:not([hidden])) #clock{opacity:.48}
 .ballTest #pathKey span:before{border-color:#e7ff75;border-style:dotted}
 .ballTest #editFloor{background:#25445f;color:#daecff}
 .ballTest .objectMark{opacity:.86}
-#ballReport .comparison{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:9px 0}
-#ballReport .comparison b{display:block;font-size:16px}
-#ballReport h3:first-child{margin-top:0}
-#ballReport .comparison span{font-size:12px}
+/* Keep the sensor switcher in view while the run continues beside it. */
+#sensorTabs,#helmetTabs{display:grid;grid-auto-flow:column;gap:3px}
+#sensorTabs{border-radius:12px;padding:3px;margin-top:6px;background:#091b30}
+#sensorTabs button,#helmetTabs button{font-size:12px;color:#c2d3e7;min-height:37px;gap:5px;border-radius:9px}
+#sensorTabs button:hover,#helmetTabs button:hover{background:#26435e}
+#sensorTabs button[aria-pressed=true]{background:#23525c;color:var(--aqu)}
+#helmetTabs{gap:6px;margin:3px 0 9px}
+#helmetTabs button{background:#203650;color:var(--ink);font:500 12px var(--mono)}
+#helmetTabs button[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--hat)}
+#helmetTabs button:before{content:'';width:10px;height:7px;border-radius:8px 8px 2px 2px;background:var(--hat);border-bottom:2px solid var(--hat)}
+#helmetTabs button.unseen:before{background:transparent;box-shadow:inset 0 0 0 1px var(--hat)}
+#ballReport #helmetHint{font-size:12px;display:flex;align-items:center;gap:7px;margin:4px 0 8px}
+#helmetHint:before{content:'';border:2px solid #ff9ac5;border-radius:50%;width:9px;height:6px}
+#ballReport #chartStart{display:grid;align-content:center;min-height:64px;text-align:center;padding:5px 14px;color:#c1d9ec;background:#0e2136;border-radius:9px}
+#ballReport{min-width:0}
+#ballReport .comparison{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+#ballReport .comparison>span{display:flex;align-items:center;justify-content:space-between;gap:3px;flex-wrap:wrap;font-size:12px}
+#ballReport .comparison b{font-size:14px;white-space:nowrap}
+#trialSummary #ballReport section>h3:first-child,#trialSummary #motionReadout>h3{margin:3px 0 5px}
+#ballReport h3 small{white-space:nowrap;font-size:11px}
+#ballReport table{width:100%;border-collapse:collapse;margin:9px 0;font:500 12px var(--mono);text-align:right;color:#ebf4ff}
+#ballReport tr{border-bottom:1px solid var(--line)}
+#ballReport th,#ballReport td{padding:6px 4px;white-space:nowrap}
+#ballReport th{font:600 12px Manrope;color:var(--sub)}
+#ballReport tr>:first-child{text-align:left}
+#ballReport .chosen{color:var(--aqu);background:#40edbe16}
+#ballReport .blocked,#ballReport .tight{color:#ffbb7c}
+#ballReport .stale{color:var(--sub)}
+#boxRows tr:not(.stale) td:last-child{color:var(--aqu)}
+#orbGraph{width:100%;display:block;margin:7px 0}
 #floorGrip{margin-bottom:8px}
-#orbGraph{display:block}
-#trialSummary .row{flex-shrink:0}
+@media(max-width:940px){#trialSummary .reportHead{top:-12px}}
+@media(max-width:760px),(max-height:550px){
+ #ballReport th,#ballReport td{padding:4px 3px}
+ #helmetTabs{margin:2px 0 5px}
+ #helmetTabs button{min-height:34px}
+ #orbGraph{max-height:67px}
+}
 .ballTest .single .cameraTitle strong{font-size:16px}
 .ballTest .single .routeRead{font-size:12px}
 .ballTest #pathKey{bottom:55px}
 @container(max-width:850px){.ballTest #walkStatus{font-size:11px;bottom:58px}}
 @media(max-width:490px){.ballTest #cameraStrip{top:38px}}
 
-#orbGraph{width:100%;margin:.75em 0 .3em}
-#impactDetails{scroll-margin-top:46px}
+#impactDetails{scroll-margin-top:100px}
 #impactWave{display:block;width:100%;border-radius:8px;margin:10px 0 4px}
 #impactTrace span{display:block;font:500 10px var(--mono);color:#b9dce1;text-align:center;padding-left:16.67%}
 #impactTrace+.trialData{margin-top:2px}
@@ -728,10 +758,13 @@ body:has(#introTour:not([hidden])) #clock{opacity:.48}
 #floorGrip{display:flex;gap:4px;margin:8px 0}
 #floorGrip button{font-size:13px;flex:auto;min-height:38px;border-radius:10px;background:#223e56}
 #floorGrip button[aria-pressed=true]{color:var(--aqu);background:#204d54;box-shadow:inset 0 0 0 1px var(--aqu)}
-#ballReport details{border-top:1px solid #436078;margin-top:16px;padding:14px 0}
-#ballReport summary{cursor:pointer;font-weight:700}
+#ballReport section{padding-bottom:10px}
+#ballReport details{border-top:1px solid #36506c}
+#ballReport summary{cursor:pointer;font-size:14px;font-weight:700;padding:12px 0;scroll-margin-top:100px}
+#ballReport summary:after{content:'';width:7px;height:7px;border-right:2px solid var(--sub);border-bottom:2px solid var(--sub);transform:rotate(45deg);margin:0 4px 4px}
+#ballReport details[open]>summary:after{transform:rotate(225deg);margin-bottom:-4px}
 #ballReport p{margin-top:7px}
-#ballReport .trialData{margin:10px 0}
+#ballReport .trialData{margin:6px 0;border-bottom:0}
 @container (max-width:640px){#undoCrate{left:10px;top:90px;font-size:11px;height:32px}}
 @container (max-height:395px){#undoCrate{top:44px;left:6px}}
 @media(max-width:840px){
@@ -784,6 +817,3 @@ body:has(#introTour:not([hidden])) #clock{opacity:.48}
 @media(max-height:580px){
   #parcelCard{max-height:calc(100dvh - 20px)}
 }
-#ballReport .comparison>span{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
-#ballReport .comparison b{font-size:14px;white-space:nowrap}
-#ballReport summary{scroll-margin-top:57px}

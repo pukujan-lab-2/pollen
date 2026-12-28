@@ -118,7 +118,7 @@ async function modelBundle(){
 async function script(){
   // Production has a prebuilt browser bundle. No compiler in the runtime image.
   if(hosted)return js??=fs.readFileSync('../public/app.js');
-  const stamp=Math.max(...['view.js','speech.mjs','motion.mjs','stream.mjs','workshop.js','app.js','art.js','grid.mjs','warehouse.js','parcel-view.js','qr.mjs','slots.mjs','play.mjs','match.mjs','crossing.mjs','inspector.mjs','walker-model.mjs','worker-weights.mjs','person.js','reroute.mjs','fulfillment.mjs','dialogue.js','journal.js','effects.mjs','acoustics.mjs','spatial.mjs','protection.mjs','impact-view.js','fork-view.js','ball-view.js','throw.mjs','arena.mjs','camera.js','suggestions.js','trial-report.js','floor-editor.js','truck-hud.js','traffic.js','tour.js','dynamics.mjs','optics.mjs'].map(f=>fs.statSync(f).mtimeMs));
+  const stamp=Math.max(...['view.js','speech.mjs','motion.mjs','stream.mjs','workshop.js','app.js','art.js','grid.mjs','warehouse.js','parcel-view.js','qr.mjs','slots.mjs','play.mjs','match.mjs','crossing.mjs','inspector.mjs','walker-model.mjs','worker-weights.mjs','person.js','reroute.mjs','fulfillment.mjs','dialogue.js','journal.js','effects.mjs','acoustics.mjs','spatial.mjs','protection.mjs','impact-view.js','fork-view.js','ball-view.js','sensor-report.js','throw.mjs','arena.mjs','camera.js','suggestions.js','trial-report.js','floor-editor.js','truck-hud.js','traffic.js','tour.js','dynamics.mjs','optics.mjs'].map(f=>fs.statSync(f).mtimeMs));
   if(!js||stamp>buildTime){
     const {build}=await import('esbuild');
     js=(await build({absWorkingDir:process.cwd(),entryPoints:['app.js'],bundle:true,minify:true,format:'iife',write:false,target:'es2021'})).outputFiles[0].contents;

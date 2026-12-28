@@ -3,8 +3,8 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- page metadata -->
 <link rel="icon" type="image/svg+xml" href="/pollen.svg">
-<link rel="stylesheet" href="/style.css?v=spatial1">
-<script defer src="/app.js?v=glass1"></script></head>
+<link rel="stylesheet" href="/style.css?v=sensors1">
+<script defer src="/app.js?v=sensors1"></script></head>
 <body data-mode="map">
 <main id="lab">
   <section id="aboutPollen" aria-label="About this simulation">
@@ -105,13 +105,71 @@
       <button id="editFloor" aria-controls="floorTools" title="Move boxes on your own copy"><i data-icon="move"></i><span>Move a box</span></button>
     </div>
     <aside id="trialSummary" class="glass" aria-label="Trial report" hidden>
-      <div class="row"><h2>Trial report</h2><button id="dismissReport" aria-label="Close trial report" class="icon"><i data-icon="x"></i></button></div>
+      <div class="reportHead">
+        <div class="row"><h2>Trial report</h2><button id="dismissReport" aria-label="Close trial report" class="icon"><i data-icon="x"></i></button></div>
+        <div id="sensorTabs" role="group" aria-label="Sensor readings" hidden>
+          <button data-sensor="ball" aria-pressed="true">Ball</button>
+          <button data-sensor="inspectors" aria-pressed="false">Inspectors</button>
+          <button data-sensor="boxes" aria-pressed="false">Boxes</button>
+          <button data-sensor="fit" aria-pressed="false">Shelf fit</button>
+        </div>
+      </div>
       <div id="ballReport" hidden>
-        <h3>One-second prediction error</h3>
-        <p id="orbCount"></p>
-        <canvas id="orbGraph" width="580" height="158" aria-label="Recent position errors for JEPA and baseline physics"></canvas>
-        <div class="comparison"><span>JEPA<b id="orbJEPA"></b></span><span>Physics<b id="orbPhysics"></b></span></div>
-        <p>Lower is better. Both predict from the same sensor readings. Each dot measures how far off the ball was one second later.</p>
+        <section id="motionReadout">
+          <div id="helmetTabs" role="group" aria-label="Choose an inspector by helmet" hidden></div>
+          <p id="helmetHint" hidden>Pink ring · predicted position in 1 s</p>
+          <h3>Mean error after 1 s <small id="orbCount"></small></h3>
+          <canvas id="orbGraph" width="580" height="152" aria-label="Recent position errors, newest on the right"></canvas>
+          <p id="chartStart" hidden></p>
+          <div class="comparison"><span>JEPA<b id="orbJEPA"></b></span><span><span id="baselineName">Physics</span><b id="orbPhysics"></b></span></div>
+          <p id="orbExplain"></p>
+          <div id="helmetData" hidden>
+            <h3 id="helmetTitle"></h3>
+            <div class="trialData">
+              <div><span>Predicted X / Z (m)</span><b id="helmetPredicted"></b></div>
+              <div><span>Seen X / Z (m)</span><b id="helmetSeen"></b></div>
+              <div><span>Last miss</span><b id="helmetError"></b></div>
+              <div><span>Next 1 s · X / Z (m)</span><b id="helmetNext"></b></div>
+            </div>
+            <p>JEPA forecasts 1.5 seconds of walking from three sightings. The dashed orange line shows the error if we assume a steady pace and heading.</p>
+          </div>
+          <div id="ballData">
+            <div class="trialData">
+              <div><span>Ball tracking</span><b id="orbTrack"></b></div>
+              <div><span>Height · speed</span><b id="orbMotion"></b></div>
+              <div><span>Next 1 s · X / Y / Z (m)</span><b id="orbNext"></b></div>
+            </div>
+          </div>
+        </section>
+        <section id="boxData" hidden>
+          <h3>Floor boxes <small>Physics</small></h3>
+          <p id="boxStatus"></p>
+          <table aria-label="Floor box measurements and predicted displacement">
+            <thead><tr><th>QR</th><th>Height</th><th>Speed</th><th>Shift in 1 s</th></tr></thead>
+            <tbody id="boxRows"></tbody>
+          </table>
+          <p>The QR code gives the box height. Two sightings give the speed. Physics predicts the shift using normal grip and any visible ball motion.</p>
+          <p>?? means the truck hasn’t read the QR code yet. Hidden boxes keep their last scan until the truck loses track.</p>
+        </section>
+        <section id="fitDetails" hidden>
+          <h3 id="fitTitle">Checking the shelf</h3>
+          <p id="fitCaption">Waiting for a shelf target.</p>
+          <table id="liftTable" aria-label="JEPA clearance estimates by lift height" hidden>
+            <thead><tr><th>Lift</th><th>JEPA gap</th><th>Decision</th></tr></thead>
+            <tbody id="liftRows"></tbody>
+          </table>
+          <div class="trialData">
+            <div><span>QR read by truck</span><b id="fitRead">??</b></div>
+            <div><span>Slot sensor</span><b id="fitVacant">Unknown</b></div>
+            <div><span>Predicted gap</span><b id="fitPredicted">Pending</b></div>
+            <div><span>Checked at transfer</span><b id="fitChecked">Pending</b></div>
+          </div>
+          <p>The controller picks the highest lift with at least 4.5 cm of predicted space above the box. The simulator checks the actual gap and side clearance at transfer.</p>
+          <details><summary>How does the scanner work?</summary>
+            <p>Each bay has three lower and three upper slots. A range sensor measures the shelf and box. The QR scanner needs a clear view within 55° of straight on. Scanning with your phone gives the truck no extra clues.</p>
+            <p>Every carton is 70 cm wide and deep. Shelf stock varies in height. A small JEPA trained on 24,000 simulated lifts predicts the gap for five possible moves.</p>
+          </details>
+        </section>
         <details id="impactDetails"><summary>What did the truck hear?</summary>
           <div id="impactTrace" hidden>
             <canvas id="impactWave" width="540" height="96" aria-label="180 milliseconds of impact sound at the truck"></canvas>
@@ -126,40 +184,24 @@
           <p>A <strong class="fragile">gold glass</strong> means the box sounds fragile. A <strong class="damage">red crack</strong> means something may have broken.</p>
           <p>The truck’s virtual mic compares the first 30 ms of ringing with later rattles in the shaded area. A signal filter checks high frequencies. Quiet hits and unclear directions get no badge. Muting your view leaves the sensor on.</p>
         </details>
-        <details id="fitDetails"><summary>QR scan &amp; shelf clearance</summary>
+        <details><summary>How’s the run going?</summary>
           <div class="trialData">
-            <div><span>QR read by truck</span><b id="fitRead">??</b></div>
-            <div><span>Target slot</span><b id="fitSlot">Looking</b></div>
-            <div><span>Slot sensor</span><b id="fitVacant">Unknown</b></div>
-            <div><span>Box height</span><b id="fitSize">Unknown</b></div>
-            <div><span>Chosen lift</span><b id="fitLift">Pending</b></div>
-            <div><span>Predicted space above</span><b id="fitPredicted">Pending</b></div>
-            <div><span>Simulator check</span><b id="fitChecked">Pending</b></div>
+            <div><span>Controller</span><b id="orbDecision"></b></div>
+            <div><span>Floor · next change</span><b id="orbSurface"></b></div>
+            <div><span>Delivered · shelved</span><b id="orbJobs"></b></div>
+            <div><span>Clean deliveries</span><b id="orbLoads"></b></div>
+            <div><span>Saves · spills</span><b id="orbSpills"></b></div>
+            <div><span>Ball stops &amp; recovery</span><b id="orbWait"></b></div>
+            <div><span>Kicks · box hits</span><b id="orbKicks"></b></div>
           </div>
-          <p>Each bay has three lower and three upper slots. The scanner needs a clear view of the label within 55° of straight on. It decodes the QR image after the visibility check. Your phone can read the same print without helping the truck.</p>
-          <p>A small JEPA trained on 24,000 simulated lifts compares five lift heights from 8 to 24 cm. It chooses the highest with at least 4.5 cm predicted headroom. The simulator checks actual fit, material and vacancy at transfer.</p>
+          <p>The truck delivers a carton to the belt, then returns a fallen box to a matching slot. Grip changes automatically every minute. Only you can see the setting.</p>
         </details>
-        <div class="trialData"><div><span>Floor · next change</span><b id="orbSurface"></b></div></div>
-        <p>Grip changes automatically every minute during this run. Only you can see the setting.</p>
-        <div class="comparison"><span>Ball height<b id="orbHeight"></b></span><span>Ball speed<b id="orbSpeed"></b></span></div>
-        <h3>Where will it go?</h3>
-        <p>The truck delivers a carton to the belt, then puts a fallen box in the empty slot. The yellow dots show the next 3 seconds. The forklift updates them ten times a second. A sudden kick can change the whole path.</p>
-        <div class="trialData">
-          <div><span>Delivered · shelved</span><b id="orbJobs"></b></div>
-          <div><span>Clean deliveries</span><b id="orbLoads"></b></div>
-          <div><span>Saves · spills</span><b id="orbSpills"></b></div>
-          <div><span>Ball stops &amp; recovery</span><b id="orbWait"></b></div>
-          <div><span>Controller</span><b id="orbDecision"></b></div>
-          <div><span>Ball tracking</span><b id="orbTrack"></b></div>
-          <div><span>Next 1 s · X / Y / Z (m)</span><b id="orbNext"></b></div>
-          <div><span>Kicks · box hits</span><b id="orbKicks"></b></div>
-        </div>
         <details><summary>Inside the sensors</summary>
           <div class="trialData">
             <div><span>Load hits</span><b id="orbStrikes"></b></div>
             <div><span>Visible tags · LiDAR rays</span><b id="orbSensors"></b></div>
             <div><span>Wheels · IMU</span><b id="orbOdo"></b></div>
-            <div><span>Positions predicted</span><b id="orbChecks"></b></div>
+            <div><span>Ball positions predicted</span><b id="orbChecks"></b></div>
           </div>
           <p>Four virtual cameras read markers and depth. Wheel travel and heading place them on a map. A 72-ray LiDAR scan can trigger a separate stop.</p>
           <p>A small JEPA model learned from 76,000 simulated examples. It uses the last three ball positions to predict flight, bounces and rolling. Geometry handles walls, racks and boxes. The physics baseline uses fixed gravity, bounce and rolling resistance.</p>

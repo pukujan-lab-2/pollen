@@ -108,6 +108,58 @@ test('a crate cuts the ball track, including unscored forecasts, until reacquisi
   for(let i=0;i<11;i++)assert.equal(observe(a).scores.length,0);
 });
 
+test('each helmet is scored one second later, with independent bounded tracks across occlusion',()=>{
+  const read=driver();
+  const see=(tick,hidden=false)=>{
+    const packet=sense(room,bot,[],[
+      {x:-2-.15*Math.sin(tick*.1),z:-17.3,yaw:0},
+      {x:2,z:-17.6+.22*Math.sin(tick*.2),yaw:0}
+    ]);
+    if(hidden)packet.tags=packet.tags.filter(t=>t.id!=='helmet');
+    return read(packet).tracks;
+  };
+  const first=see(0);
+  for(let i=1;i<4;i++)see(i);
+  const at=see(4);
+  for(let i=5;i<14;i++)assert.equal(see(i)[1].scores.length,0);
+  const after=see(14);
+  for(const id of [0,1]){
+    const [score]=after[id].scores;
+    assert.equal(score.predicted.lead,1);
+    assert.deepEqual(score.predicted,at[id].path[3]);
+    assert.equal(score.observed,after[id].point);
+    assert.equal(score.je,distance(at[id].path[3],after[id].point));
+    const p=at[id].point,a=first[id].point;
+    const straight={x:p.x+(p.x-a.x)*2.5,z:p.z+(p.z-a.z)*2.5};
+    assert.equal(score.baseline,distance(straight,score.observed));
+  }
+  assert.equal(see(15,true)[0],undefined);
+  for(let i=16;i<30;i++)assert.equal(see(i)[0].scores.length,0);
+  const back=see(30);
+  assert.equal(back[0].scores.length,1);
+  assert.equal(back[1].scores.length,17);
+  for(let i=31;i<110;i++)see(i);
+  assert.equal(see(110)[1].scores.length,60);
+});
+
+test('box motion uses consecutive sightings of one carton and physics leaves the measurement intact',()=>{
+  const read=driver(),ball=orb(0,-16.25,0,0,radius);
+  const see=(x,track,sphere=ball)=>read(sense(room,bot,[
+    {x,z:-19,yaw:0,parcel:loose(0,track-1),track}
+  ],[],sphere)).map.boxes[0];
+  assert.equal(see(-.7,1).tracked,false);
+  see(-.6,1);
+  const moving=see(-.5,1);
+  assert.ok(Math.abs(moving.x+.5)<.01);
+  assert.ok(moving.vx>.95&&moving.vx<1.05);
+  assert.ok(moving.shift>.18&&moving.shift<.24);
+  const replacement=see(-.4,2);
+  assert.equal(replacement.tracked,false);
+  assert.equal(replacement.shift,undefined);
+  assert.equal(see(-.4,2).shift,0);
+  assert.ok(see(-.3,2,null).shift>.18);
+});
+
 test('a viewer can hold the ball indefinitely and resting for a minute triggers a new drop',()=>{
   const g=ballGame(layout,5),point={x:-6.55,z:-12.46};
   assert.equal(g.hold(point),true);
@@ -222,6 +274,7 @@ test('supply goes to the belt before a loose carton fills the exact vacancy',()=
     if(load?.kind==='return'){
       assert.equal(f.delivered,1);
       assert.equal(f.boxes.length,2);
+      if(f.signal.forks.load==='return')assert.equal(f.signal.forks.parcel.id,load.id);
       assert.equal(shelves[slot],null);
       carried=true;
     }
@@ -230,7 +283,32 @@ test('supply goes to the belt before a loose carton fills the exact vacancy',()=
   assert.ok(carried);
   assert.equal(f.returned,1);
   assert.equal(f.pose.shelves[slot].kind,'return');
+  assert.equal(f.fitCheck.scan.id,f.pose.shelves[slot].id);
+  assert.equal(f.fitCheck.fit.options.length,5);
+  assert.equal(f.fitCheck.checked,(opening-side-f.fitCheck.fit.lift)*100);
   assert.equal(f.pose.load,null);
+});
+
+test('blocking the only matching bay keeps the same load on the forks until the viewer clears it',()=>{
+  const g=ballGame(layout,938000);
+  let f;
+  for(let i=0;i<850;i++){
+    f=g.step(.1);
+    if(f.signal.forks.load==='return')break;
+  }
+  const {parcel}=f.signal.forks;
+  const slot=f.pose.shelves.findIndex(o=>!o),rack=f.room.fixed[5+parcel.bay];
+  assert.equal(Math.floor(slot/6),parcel.bay);
+  const target=slotAt(rack,slot%6);
+  const block={...f.boxes[0],x:target.x+Math.sin(rack.yaw)*1.9,z:target.z+Math.cos(rack.yaw)*1.9};
+  assert.ok(g.edit([block,f.boxes[1]]));
+  for(let i=0;i<50;i++)f=g.step(.1);
+  assert.equal(f.signal.reason,'Aisle blocked');
+  assert.equal(f.signal.forks.parcel.id,parcel.id);
+  assert.equal(f.pose.speed,0);
+  assert.ok(g.edit([{...block,x:-6.5,z:-14.7},f.boxes[1]]));
+  for(let i=0;i<600&&!f.returned;i++)f=g.step(.1);
+  assert.equal(f.pose.shelves[slot]?.id,parcel.id);
 });
 
 test('moving the selected carton before insertion cancels the stale pickup',()=>{
@@ -300,6 +378,10 @@ test('lift predictor matches training and never lifts the six stocked heights th
   const levels=new Set();
   for(let i=0;i<6;i++){
     const {height}=stock(0,0,i),q=chooseLift(height);
+    const detail=chooseLift(height,opening-height,side,true);
+    assert.equal(q.options,undefined);
+    assert.deepEqual(detail.options.map(o=>o.lift),[.24,.20,.16,.12,.08]);
+    assert.deepEqual(detail.options.find(o=>o.cm>=detail.minClearance),{lift:q.lift,cm:q.cm});
     assert.ok(q.cm>=minClearance);
     assert.ok(height+q.lift+.03<opening);
     levels.add(q.lift);

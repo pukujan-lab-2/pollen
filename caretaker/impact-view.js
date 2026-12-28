@@ -4,7 +4,7 @@ import {codeName} from './slots.mjs';
 
 const colors={fragile:'#ffbf66',damage:'#ff7979'};
 const readings={fragile:'Possibly fragile',damage:'Possible damage',unknown:'Source unclear',faint:'Too faint',thud:'Dull thud'};
-const hats=['Yellow','Mint','Blue','Pink','Gold'];
+export const hats=['Yellow','Mint','Blue','Pink','Gold'];
 const materials={};
 function badge(kind){
   const map=canvasTexture(96,96,q=>{

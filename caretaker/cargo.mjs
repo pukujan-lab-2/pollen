@@ -1,7 +1,7 @@
 // One delivery uses a shelf slot, one recovery fills the vacancy. All targets
 // below come from measured markers. The fork switch confirms each transfer.
 import {distance,clamp} from './arena.mjs';
-import {reach,slotName,bayKey,opening} from './slots.mjs';
+import {reach,slotName,bayKey,side} from './slots.mjs';
 import {chooseLift} from './fit.mjs';
 export {reach};
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
@@ -32,7 +32,7 @@ function choices(forks,map,last,restored){
     for(const r of open){
       const parcel=forks.parcel;
       if(r.bay!==parcel?.bay)continue;
-      const fit=chooseLift(parcel.height,r.space-parcel.height);
+      const fit=chooseLift(parcel.height,r.space-parcel.height,side,true);
       if(!fit)continue;
       const q=fromRack(r,'store',fit);
       list.push(q,{...q,standoff:2.48,penalty:6});
@@ -59,7 +59,7 @@ function choices(forks,map,last,restored){
   }
   for(const r of map.slots){
     if(!r.full||restored.has(r.i))continue;
-    const fit=chooseLift(r.height,r.space);
+    const fit=chooseLift(r.height,r.space,side,true);
     if(!fit)continue;
     const rank=needed.has(r.bay)?(list.some(t=>t.kind==='retrieve')?60:0):120;
     const q=fromRack(r,'supply',fit);

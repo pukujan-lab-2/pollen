@@ -1,8 +1,8 @@
 import {group,box,cyl,ball,ring,aura,batch} from '../src/kit.js';
 
-
+export const hatColors=['#ffe139','#63f8ce','#9fd6ff','#ffa7e0','#ffd763'];
 export function patrol(scene,objects,index=0){
-  const worker=group(scene),body=group(worker),suit='#254368',vest='#ff9939',stripe='!#fff8be',hat=['#ffe139','#63f8ce','#9fd6ff','#ffa7e0','#ffd763'][index],boot='#0c243a';
+  const worker=group(scene),body=group(worker),suit='#254368',vest='#ff9939',stripe='!#fff8be',hat=hatColors[index],boot='#0c243a';
   if(objects)objects.push({node:worker,kind:'worker',name:'Inspector',index,y:1.08,size:[.78,1.94,.67]});
   const stripes=group(scene);
   if(!index)for(const x of [-6.85,6.85]){

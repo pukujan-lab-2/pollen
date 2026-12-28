@@ -1,55 +1,12 @@
-import {fitReport} from './parcel-view.js';
-import {impactReport} from './impact-view.js';
+import {sensorReport} from './sensor-report.js';
 import {playLabel} from './play.mjs';
 import {flick} from './throw.mjs';
 import {gameBall} from './traffic.js';
 import {T,V,group,ball,cyl} from '../src/kit.js';
-const $=id=>document.getElementById(id);
-function write(id,s){const node=$(id);if(node.textContent!==s)node.textContent=s}
 const events={kick:'Inspector kicked it',floor:'Ground bounce',wall:'Wall rebound',rack:'Shelf rebound',box:'Box impact',top:'Landed on a box',truck:'Truck contact',drop:'Ceiling drop'};
-const cm=v=>Math.round(100*v)+' cm';
-function chart(rows){
-  const c=$('orbGraph'),ctx=c.getContext('2d'),w=c.width,h=c.height;
-  ctx.clearRect(0,0,w,h);
-  const max=Math.max(.1,...rows.flatMap(r=>[r.je,r.baseline]));
-  ctx.fillStyle='#b4c9e7';ctx.font='20px monospace';
-  ctx.fillText(cm(max),4,20);ctx.fillText('0',4,h-5);
-  ctx.fillStyle='#48627d';
-  for(const f of [0,.5,1])ctx.fillRect(92,14+f*(h-24),w-95,1);
-  for(const [key,color] of [['baseline','#ffb464'],['je','#59f1ca']]){
-    ctx.fillStyle=ctx.strokeStyle=color;ctx.lineWidth=3;ctx.beginPath();
-    rows.forEach((p,i)=>{
-      const x=96+i*(w-102)/Math.max(12,rows.length-1),y=14+(h-24)*(1-p[key]/max);
-      ctx.lineTo(x,y);ctx.fillRect(x-3,y-3,6,6);
-    });ctx.stroke();
-    const mean=rows.reduce((sum,p)=>sum+p[key],0)/rows.length;
-    write(key==='je'?'orbJEPA':'orbPhysics',rows.length?cm(mean):'Waiting');
-  }
-  write('orbCount',rows.length?'Mean of the last '+rows.length+' forecast'+(rows.length===1?'':'s')+' during motion':'Waiting for one second of visible motion');
-}
 export const surfaceName=v=>v<.87?'Slippery':v>1.1?'Grippy':'Normal';
-function metrics(f){
-  const q=f.signal,b=q.view.points.ball,n=q.path[9];
-  write('orbHeight',b?b.y.toFixed(2)+' m':'Hidden');
-  write('orbSpeed',q.path.length?q.speed.toFixed(2)+' m/s':'Unknown');
-  write('orbDecision',q.reason);
-  write('orbSensors',q.view.beams.length?Object.keys(q.view.points).length+' · 72':'Waiting');
-  write('orbOdo',q.view.ego.speed.toFixed(1)+' m/s · '+q.view.imu.acceleration.toFixed(1)+' m/s²');
-  write('orbChecks',String(q.checks));
-  write('orbNext',n?[n.x,n.y,n.z].map(x=>x.toFixed(1)).join(' / '):'No track');
-  write('orbTrack',f.hold?'In your hand':!b?'Out of sight':!n?'Acquiring':q.settled?'At rest':'Visible');
-  write('orbJobs',f.delivered+' · '+f.returned);
-  write('orbKicks',f.kicks+' · '+f.bumps);
-  write('orbLoads',f.clean+' of '+f.delivered);
-  write('orbStrikes',String(f.strikes));
-  write('orbSpills',f.saves+' · '+f.spills);
-  impactReport(f,write);
-  write('orbWait',(f.waited||0).toFixed(1)+' s');
-  chart(q.scores);
-  fitReport(f.fitCheck,f.signal.task);
-  write('orbSurface',surfaceName(f.grip)+' · '+Math.ceil(60-f.time%60)+' s');
-}
 export function ballView(scene,objects,grid){
+  const metrics=sensorReport(surfaceName);
   const root=group(scene),orb=gameBall(root),piece=orb.piece;
   root.visible=false;
   const aim=new T.ArrowHelper(V(1,0,0),V(),1,0xe9ff66);

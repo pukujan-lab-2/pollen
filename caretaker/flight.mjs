@@ -27,21 +27,33 @@ export function trajectory(a,b){
   };
 }
 const point=(b,t)=>({x:b.x,y:b.y,z:b.z,lead:t});
-export function forecast(samples,map,physics=false){
+// Visible crates can keep sliding when the ball stops or leaves the cameras.
+function coast(boxes,map){
+  if(boxes.some(o=>o.vx||o.vz))for(let i=0;i<60;i++)drift(boxes,dt/6,map,1);
+  return boxes;
+}
+export function forecast(samples,map,physics=false,onBoxes){
+  const boxes=map.boxes.map(q=>({...q}));
+  if(samples.length<3){
+    onBoxes?.(coast(boxes,map));
+    return [];
+  }
   const [a,b,c]=samples;
   const dx=c.x-b.x,dz=c.z-b.z,d=Math.hypot(dx,dz);
   const ux=d?dx/d:1,uz=d?dz/d:0;
-  const boxes=map.boxes.map(q=>({...q})),body=orb(c.x,c.z,dx/dt,dz/dt,c.y,(c.y-b.y)/dt);
-  const f=trajectory([-d/10,b.y/4,((b.x-a.x)*ux+(b.z-a.z)*uz)/.6,(b.y-a.y)/.8],[0,c.y/4,d/.6,(c.y-b.y)/.8]);
+  const body=orb(c.x,c.z,dx/dt,dz/dt,c.y,(c.y-b.y)/dt);
   const path=[];
   const ground=Math.max(a.y,b.y,c.y)<radius+.025;
   if(ground){body.vy=0;body.y=radius}
   else body.vy-=.4905;
   let prev=0,hit=false;
-  const still=ground&&d<.012;
+  if(ground&&d<.012){
+    onBoxes?.(coast(boxes,map));
+    return Array.from({length:steps},(_,i)=>point(body,(i+1)*dt));
+  }
+  const f=physics?null:trajectory([-d/10,b.y/4,((b.x-a.x)*ux+(b.z-a.z)*uz)/.6,(b.y-a.y)/.8],[0,c.y/4,d/.6,(c.y-b.y)/.8]);
   for(let k=1;k<=steps;k++){
     const t=k*dt;
-    if(still){path.push(point(body,t));continue}
     if(physics||hit){
       for(let j=0;j<6;j++){
         bounce(body,dt/6,map,boxes,1);
@@ -69,6 +81,7 @@ export function forecast(samples,map,physics=false){
         for(const box of boxes)hit=!!impact(body,crate(box),box,y)||hit;
       }
     }
+    if(k===10)onBoxes?.(boxes);
     path.push(point(body,t));
   }
   return path;

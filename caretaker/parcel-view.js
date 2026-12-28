@@ -1,6 +1,6 @@
 import {T,V,group,panel,box} from '../src/kit.js';
 import {parts} from './grid.mjs';
-import {codeName,stock,level,across,side,slotName} from './slots.mjs';
+import {codeName,stock,level,across,side} from './slots.mjs';
 import {label,parcelURL,parseParcel} from './qr.mjs';
 import {condition} from './impact-view.js';
 const $=id=>document.getElementById(id);
@@ -101,25 +101,6 @@ export function viewerCard(){
   window.addEventListener('hashchange',linked);linked();
   return show;
 }
-export function fitReport(check,task){
-  const f=task?.fit??check;
-  if(!f){
-    for(const id of ['fitSlot','fitSize','fitLift','fitPredicted','fitChecked','fitVacant'])$(id).textContent='Pending';
-    $('fitRead').textContent='??';
-    return;
-  }
-  const aim=task?.fit?task:check;
-  const completed=check?.slot===aim.slot&&check?.bay===aim.bay&&check?.kind===aim.kind;
-  $('fitSlot').textContent='Bay '+('ABCD'[aim.bay])+' · '+slotName(aim.slot);
-  $('fitSize').textContent=Math.round(f.height*100)+' cm';
-  $('fitLift').textContent=Math.round(f.lift*100)+' cm';
-  $('fitPredicted').textContent=f.cm.toFixed(1)+' cm';
-  $('fitChecked').textContent=completed?check.checked.toFixed(1)+' cm':'Pending';
-  const read=task?.fit?task.scan:check&&{id:check.parcel,bay:check.bay};
-  $('fitRead').textContent=read?codeName(read):'??';
-  $('fitVacant').textContent=aim.kind==='store'?(completed&&check.ok?'Stored':'Empty'):(completed&&check.ok?'Collected':'Occupied');
-}
-
 // Hit-test at pointer down so a moving carton keeps its identity until click.
 export function parcelTaps(surface,objects,current,inspect,skipDrop){
   let tap;
