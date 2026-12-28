@@ -14,13 +14,15 @@ const pages={
     heading:'Can JEPA predict which forklift route will work?',
     description:'Test a JEPA prediction model in a 3D warehouse. Move a box into the aisle and compare predicted clearance with the forklift’s measured path across ten trials.',
     story:'A fallen box blocks the aisle. Watch four forklifts try different routes. The JEPA models predict how much room the forklift has and where the forks will stop. Open a trial report to see how close the predictions came.',
-    image:'forklift',alt:'Pollen’s forklift camera shows three fallen boxes and a trial report comparing JEPA’s predicted clearance with the simulator’s measurement.',
+    image:'forklift-trials',alt:'Pollen’s forklift camera shows three fallen boxes and a trial report comparing JEPA’s predicted clearance with the simulator’s measurement.',
     link:'Test an LLM in Pip’s greenhouse',other:'/'
   }
 };
 const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const html=(strings,...values)=>strings.reduce((result,part,i)=>result+escape(String(values[i-1]))+part);
 export const previews=new Map(Object.values(pages).map(({image})=>['/previews/'+image+'.png',image+'.png']));
+// Keep previously shared cards valid when the public preview changes.
+previews.set('/previews/forklift.png','forklift-trials.png');
 export const robots=origin=>'User-agent: *\nAllow: /\n\nSitemap: '+origin+'/sitemap.xml\n';
 export const sitemap=origin=>'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+
   Object.keys(pages).map(path=>html`  <url><loc>${origin+path}</loc></url>`).join('\n')+'\n</urlset>\n';

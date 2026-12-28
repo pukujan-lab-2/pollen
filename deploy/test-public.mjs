@@ -60,6 +60,7 @@ try{
   assert.equal(sample.layout.debris.length,3);
   assert.equal(sample.book.bay,'B');
   assert.equal((await get('/warehouse?bay=foo')).status,400);
+  assert.equal((await get('/previews/forklift.png')).status,200);
   const pages=['/','/forklift'];
   const robots=await get('/robots.txt'),map=await get('/sitemap.xml');
   assert(robots.body.includes('Sitemap: '+origin+'/sitemap.xml'));
