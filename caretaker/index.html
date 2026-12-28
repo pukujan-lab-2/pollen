@@ -3,8 +3,8 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- page metadata -->
 <link rel="icon" type="image/svg+xml" href="/pollen.svg">
-<link rel="stylesheet" href="/style.css?v=aisle1">
-<script defer src="/app.js?v=aisle1"></script></head>
+<link rel="stylesheet" href="/style.css?v=patrol1">
+<script defer src="/app.js?v=patrol1"></script></head>
 <body data-mode="map">
 <main id="lab">
   <section id="aboutPollen" aria-label="About this simulation">
@@ -34,6 +34,7 @@
   <header>
     <button class="brand" data-camera="0" aria-label="Pollen home"><svg viewBox="0 0 50 50" id="mark" aria-hidden="true"></svg><span>pollen</span></button>
     <a class="glass" id="tryJepa" href="/forklift"><i data-icon="video"></i>Try JEPA</a>
+    <div id="labAudience" data-nosnippet class="glass" title="Pip’s in-game audience" hidden><i data-icon="eye"></i><span id="audienceCount"></span></div>
     <div id="viewBar" class="glass">
       <button id="map" data-camera="0" aria-pressed="true"><i data-icon="map"></i><span id="mapText">Lab map</span></button>
       <button id="follow" data-camera="-1" aria-pressed="false"><i data-icon="bot"></i>Follow Pip</button>
@@ -93,7 +94,7 @@
     <button class="icon" data-camera="0" aria-label="Reset view" title="Reset view"><i data-icon="center"></i></button><hr>
     <button class="icon" data-camera="+" aria-label="Zoom in"><i data-icon="plus"></i></button>
     <button class="icon" data-camera="-" aria-label="Zoom out"><i data-icon="minus"></i></button>
-    <hr><button class="icon" id="sound" aria-label="Sound effects" aria-pressed="false" title="Turn on sound effects"></button>
+    <hr><button class="icon" id="sound" aria-label="Sound effects" aria-pressed="true" title="Mute sound effects"></button>
   </div>
   <div id="clock" data-nosnippet class="glass" role="group" aria-label="Lab controls">
     <button id="toolsToggle" aria-controls="tools" aria-expanded="false" aria-label="Camera and sound controls" title="Camera and sound controls"><i data-icon="center"></i></button>
@@ -148,6 +149,7 @@
         <p>Choose up to four parts for a fixed recipe. Leave them empty for an hourly change.</p>
         <div id="parts"></div>
       </details>
+      <p class="submissionNote">Experiments are public. Pollen keeps random browser and session IDs privately for up to 30 days.</p>
       <button id="start" class="primary" type="submit"><span id="submitLabel">Start experiment</span><i data-icon="start"></i></button>
     </form>
     <section id="live" hidden>

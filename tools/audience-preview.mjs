@@ -2,16 +2,8 @@
 // creates no visitor sessions and never writes analytics or journal entries.
 import {createServer} from 'node:http';
 import {pathToFileURL} from 'node:url';
-export function nextAudience(previous,random=Math.random,now=Date.now()){
-  let viewers;
-  if(!previous)viewers=265+Math.floor(random()*33);
-  else{
-    const step=3+Math.floor(random()*14);
-    const direction=previous.viewers-step<265?1:previous.viewers+step>297?-1:random()<.5?-1:1;
-    viewers=previous.viewers+direction*step;
-  }
-  return {viewers,at:now,nextAt:now+120000+Math.floor(random()*180001),synthetic:true};
-}
+import {nextAudience} from '../caretaker/audience.mjs';
+export {nextAudience};
 const preview=`<!doctype html><html lang="en"><meta charset="utf-8"><title>Pollen | Audience preview</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>body{display:grid;place-items:center;margin:0;min-height:100dvh;background:#0b1529;color:#e7f4ff;font:600 15px system-ui}

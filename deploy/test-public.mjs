@@ -2,7 +2,7 @@
 // all provider traffic with fixtures, never import a private checkpoint.
 import {strict as assert} from 'node:assert';
 import {spawn} from 'node:child_process';
-import {copyFile,cp,mkdir,mkdtemp,readdir,rm,writeFile} from 'node:fs/promises';
+import {copyFile,cp,mkdir,mkdtemp,readdir,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -55,6 +55,10 @@ try{
     const r=await get(path);assert.equal(r.status,200,path);assert(!r.body.includes('fake-only'));assert(r.body.length>4);
   }
   for(const path of ['/audience.json','/tools/audience-preview.mjs','/.env','/.state/public-lab.json','/server.mjs','/fork-weights.mjs','/effects.mp3','/voice/hello'])assert.equal((await get(path)).status,404);
+  const initial=JSON.parse((await get('/state')).body);
+  assert.equal(initial.viewers,undefined);
+  assert(initial.labAudience.synthetic&&initial.labAudience.viewers>=265&&initial.labAudience.viewers<=297);
+  assert.equal(initial.labAudience.viewers,JSON.parse((await get('/state')).body).labAudience.viewers);
   const sample=JSON.parse((await get('/warehouse?bay=B')).body);
   assert.equal(sample.book.runs.length,10);
   assert.equal(sample.layout.debris.length,3);
@@ -102,11 +106,24 @@ try{
   console.log('Both canonical pages, social previews, JSON-LD, robots, sitemap and dynamic exclusions passed.');
   for(const action of ['pause','speed','cancel','retry'])assert.equal((await get('/control',{action})).status,403);
   const start={action:'start',hazard:'Water leak',remedy:'bird'};
-  assert.equal((await get('/control',{...start,remedy:'blocked'})).status,422);
-  assert(!(await get('/state')).body.includes('blocked'));
+  assert.equal((await get('/control',{...start,remedy:'rejected canary'})).status,422);
+  assert(!(await get('/state')).body.includes('rejected canary'));
   const results=await Promise.all(Array.from({length:10},()=>get('/control',start)));
   assert.equal(results.filter(r=>r.status===200).length,1);assert.equal(results.filter(r=>r.status===409).length,9);
-  assert.equal(JSON.parse((await get('/state')).body).run.remedy,'bird');
+  const accepted=results.find(r=>r.status===200);
+  const cookies=accepted.headers['set-cookie'];
+  assert.equal(cookies.length,2);
+  for(const cookie of cookies)assert(cookie.includes('HttpOnly; SameSite=Strict; Secure'));
+  assert(results.filter(r=>r.status===409).every(r=>!r.headers['set-cookie']));
+  const view=await get('/state');
+  const record=JSON.parse(await readFile(join(dir,'caretaker/.state/public-lab.json'),'utf8'));
+  assert.equal(record.submissions.length,1);
+  assert.equal(record.submissions[0].run,JSON.parse(accepted.body).runId);
+  assert.equal(JSON.parse(view.body).run.remedy,'bird');
+  for(const value of [record.submissions[0].client,record.submissions[0].session]){
+    assert(!view.body.includes(value));
+    assert(!(await get('/log?tab=runs')).body.includes(value));
+  }
   console.log('Public runtime smoke test passed. One approved start, nine conflicts, no external calls.');
 }finally{
   if(child&&child.exitCode==null){child.kill('SIGTERM');await once(child,'exit')}

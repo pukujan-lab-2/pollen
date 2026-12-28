@@ -8,6 +8,9 @@ const tabs=['activity','memory','runs','mail'],reportTabs=['summary','history','
 const readKey='pollen.read-letter';
 let read;
 try{read=localStorage.getItem(readKey)}catch{}
+function ownRun(id){
+  try{return JSON.parse(localStorage.getItem('pollen.runs')||'[]').includes(id)}catch{return false}
+}
 export function journalUI({safe,clock,usageLine,stats,modelLabel,how,state,preview}){
   const panel=$('panel'),entries=$('entries'),nav=$('tabs'),pager=$('pager'),back=$('back');
   let tab='',page=1,upper,id='',returnTo,request,version,marker;
@@ -38,7 +41,7 @@ export function journalUI({safe,clock,usageLine,stats,modelLabel,how,state,previ
     if(tab==='activity')return (log.update&&page===1?`<details><summary>Current program</summary>${program(log.update)}</details>`:'')+events(log.items);
     if(tab==='memory')return log.items.map(n=>`<article><small>${safe(n.hazard)}</small><p>${safe(n.note)}</p></article>`).join('')||empty('No notes yet.');
     if(tab==='runs')return empty(s?.hosted?'Stored in this lab.':s?.pending?'Saved locally. Octo sync pending.':s?.dbReady?'Synced to Octo.':'Waiting for Octo.')+
-      (log.items.map(r=>row('summary',r,(r.automatic?'Practice · ':'')+r.hazard,date(r.ended)+' · '+r.seconds+'s · '+r.attempts+(r.attempts===1?' try':' tries'))).join('')||empty('Complete a run to see the report.'));
+      (log.items.map(r=>row('summary',r,(r.automatic?'Practice · ':ownRun(r.id)?'This browser · ':'')+r.hazard,date(r.ended)+' · '+r.seconds+'s · '+r.attempts+(r.attempts===1?' try':' tries'))).join('')||empty('Complete a run to see the report.'));
     if(tab==='summary')return report(log.report);
     if(tab==='history')return events(log.items);
     if(tab==='programs')return log.items.map(program).join('')||empty('No programs recorded.');

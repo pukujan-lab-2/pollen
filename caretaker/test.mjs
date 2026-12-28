@@ -841,3 +841,26 @@ test('only the public comment streams, with bounded first sentence and full jour
   const fallbackReply=await readSpeech(Response.json({choices:[{message:{content:'{}'}}]}),()=>assert.fail());
   assert.equal(fallbackReply.choices[0].message.content,'{}');
 });
+
+import {submissionLog} from './submissions.mjs';
+test('submission IDs stay private, survive reloads and rotate after inactivity',()=>{
+  const now=Date.now(),log=submissionLog();
+  const cookies=log.record('a','pip_browser=madeup; pip_session=madeup',now).map(v=>v.split(';')[0]).join('; ');
+  const [a]=log.snapshot(now);
+  assert.notEqual(a.client,'madeup');
+  assert.notEqual(a.session,'madeup');
+  assert.equal(publicState({...initial(),submissions:[a]}).submissions,undefined);
+  const next=submissionLog(log.snapshot(now));
+  next.record('b',cookies,now+60000);
+  next.record('c',cookies,now+1860001);
+  next.record('d','',now+1860002);
+  const [,b,c,d]=next.snapshot(now+1860002);
+  assert.equal(b.session,a.session);assert.equal(b.client,a.client);
+  assert.equal(c.client,a.client);assert.notEqual(c.session,a.session);
+  assert.notEqual(d.client,a.client);
+  next.record('e',cookies,now+31*86400000);
+  const rows=next.snapshot(now+31*86400000);
+  assert.equal(rows.length,1);assert.notEqual(rows[0].client,a.client);
+  for(let i=0;i<510;i++)next.record(String(i),'',now+31*86400000+i);
+  assert.equal(next.snapshot().length,500);
+});

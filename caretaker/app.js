@@ -1,5 +1,5 @@
 import {suggestions} from "./suggestions.js";
-import {createElement,Video,LayoutGrid,RotateCcw,Move,Compass,ScanLine,Play,Map as MapIcon,Bot,NotebookTabs,CircleHelp,Focus,Plus,Minus,Boxes,ArrowRight,X,ArrowUpRight,Moon,FileChartColumn,Sprout,LoaderCircle,ChevronUp,Menu,Wrench,Volume2,VolumeX} from 'lucide';
+import {createElement,Eye,Video,LayoutGrid,RotateCcw,Move,Compass,ScanLine,Play,Map as MapIcon,Bot,NotebookTabs,CircleHelp,Focus,Plus,Minus,Boxes,ArrowRight,X,ArrowUpRight,Moon,FileChartColumn,Sprout,LoaderCircle,ChevronUp,Menu,Wrench,Volume2,VolumeX} from 'lucide';
 import {tour} from './tour.js';
 import {showReplay} from './fork-view.js';
 import {view} from './view.js';
@@ -7,7 +7,7 @@ import {mergeFrame} from './stream.mjs';
 import {motionBuffer} from './motion.mjs';
 import {animate,draw} from './art.js';
 const $=id=>document.getElementById(id);
-const icons={video:Video,grid:LayoutGrid,reset:RotateCcw,move:Move,tour:Compass,optics:ScanLine,play:Play,map:MapIcon,bot:Bot,notebook:NotebookTabs,help:CircleHelp,center:Focus,plus:Plus,minus:Minus,parts:Boxes,start:ArrowRight,arrow:ArrowUpRight,x:X,moon:Moon,report:FileChartColumn,plant:Sprout,loading:LoaderCircle,up:ChevronUp,menu:Menu,wrench:Wrench,volume:Volume2,muted:VolumeX};
+const icons={eye:Eye,video:Video,grid:LayoutGrid,reset:RotateCcw,move:Move,tour:Compass,optics:ScanLine,play:Play,map:MapIcon,bot:Bot,notebook:NotebookTabs,help:CircleHelp,center:Focus,plus:Plus,minus:Minus,parts:Boxes,start:ArrowRight,arrow:ArrowUpRight,x:X,moon:Moon,report:FileChartColumn,plant:Sprout,loading:LoaderCircle,up:ChevronUp,menu:Menu,wrench:Wrench,volume:Volume2,muted:VolumeX};
 const icon=(name,size=18)=>createElement(icons[name],{width:size,height:size,'stroke-width':1.9,'aria-hidden':'true'});
 document.querySelectorAll('[data-icon]').forEach(e=>e.replaceWith(icon(e.dataset.icon)));
 $('mark').innerHTML=Array.from({length:6},(_,i)=>`<path transform="rotate(${i*60},25,25)" fill="${['#85ffe0','#48eeb8','#56ffdb','#3cdbbf','#53edcc','#bcffdf'][i]}" d="M24 18C20 16 16 12 17 7Q18 2 24 2C30 2 33 8 29 14L26 18Q25 19 24 18Z"/>`).join('')+'<circle cx="25" cy="25" r="4" fill="white"/>';
@@ -51,6 +51,10 @@ async function setup(){
     const packet=JSON.parse(e.data);
     s=packet.delta?mergeFrame(previous,packet.delta):packet;
     s.received=performance.now();$('offline').hidden=true;
+    if(s.labAudience){
+      txt('audienceCount',String(s.labAudience.viewers));
+      $('labAudience').hidden=false;
+    }
     motion.push(s);
     if(s.run?.scene)preview=s.run;
     if(previous?.run?.id!==s.run?.id){
@@ -79,6 +83,13 @@ $('setup').onsubmit=async e=>{
     const res=await fetch('/control',{method:'POST',headers:{'Content-Type':'application/json','X-Pollen':'lab','X-Pollen-Version':'2'},body:JSON.stringify(body)});
     if(res.status===409){closeDock();notice('Someone else just started an experiment.')}
     else if(!res.ok)showError((await res.json()).message||'Please try again.');
+    else{
+      const {runId}=await res.json();
+      try{
+        const mine=JSON.parse(localStorage.getItem('pollen.runs')||'[]');
+        if(runId)localStorage.setItem('pollen.runs',JSON.stringify([runId,...mine].slice(0,40)));
+      }catch{}
+    }
   }catch{showError('Lost the connection to the lab.')}
   finally{submitting=false;$('start').disabled=s.reviewing||!!s.run||!$('offline').hidden}
 };

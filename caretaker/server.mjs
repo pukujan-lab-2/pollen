@@ -1,4 +1,6 @@
 import {pageHTML,robots,sitemap,previews} from './seo.mjs';
+import {submissionLog} from './submissions.mjs';
+import {nextAudience} from './audience.mjs';
 import {warehouseClock} from './warehouse-clock.mjs';
 import {syncLayout,examples} from './dispatch.mjs';
 import http from 'node:http';
@@ -20,6 +22,8 @@ if(hosted&&(!origin.startsWith('https://')||new URL(origin).origin!==origin))thr
 const stateFile=hosted?'.state/public-lab.json':'.state/lab.json';
 fs.mkdirSync('.state',{recursive:true,mode:0o700});
 const s=fs.existsSync(stateFile)?upgrade(JSON.parse(fs.readFileSync(stateFile,'utf8'))):initial();
+const submissions=submissionLog(s.submissions,hosted);
+delete s.submissions;
 // A legacy checkpoint can contain a viewer pause, altered speed or a manual retry prompt.
 s.paused=false;s.speed=1;syncLayout(s,Date.now());
 if(s.job&&(!s.job.nextTry||!s.job.model)){
@@ -33,7 +37,7 @@ if(!hosted&&!s.lastScene?.id&&fs.existsSync('.state/preview.json')){
   }catch{}
 }
 function save(){
-  fs.writeFileSync(stateFile+'.tmp',JSON.stringify(s),{mode:0o600});fs.renameSync(stateFile+'.tmp',stateFile);
+  fs.writeFileSync(stateFile+'.tmp',JSON.stringify({...s,submissions:submissions.snapshot()}),{mode:0o600});fs.renameSync(stateFile+'.tmp',stateFile);
 }
 let busy=false,syncing=false,retryAfter=0,dbReady=false;
 async function sync(){
@@ -95,6 +99,11 @@ const live=feed(snapshot),broadcast=live.publish;
 const gate=admission(s,{hosted,ask,notify:broadcast});
 const practice=practiceClock(s);
 const warehouse=warehouseClock(s);
+function updateAudience(){
+  const now=Date.now();
+  if(!s.labAudience||now>=s.labAudience.nextAt)s.labAudience=nextAudience(s.labAudience,Math.random,now);
+}
+updateAudience();
 const mail=mailbox(s,{ask,save,notify:broadcast});
 function snapshot(){return {...publicState(s),...warehouse.frame(),speaking,reviewing:gate.reviewing,hosted,dbReady}}
 const fontPaths={Manrope:'@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2',Space:'@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2',Plex:'@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2'};
@@ -135,7 +144,10 @@ const server=http.createServer(async(req,res)=>{
       if(req.headers.referer&&req.headers['x-pollen-version']!=='2')return json({message:'Refresh this tab to use the five-room lab.'},409);
       let data='';for await (const chunk of req){data+=chunk;if(data.length>2048)return json({},413)}
       const body=JSON.parse(data);
-      await gate.submit(body);save();broadcast();return json({ok:true});
+      await gate.submit(body);
+      const runId=s.run.id;
+      res.setHeader('Set-Cookie',submissions.record(runId,req.headers.cookie));
+      save();broadcast();return json({ok:true,runId});
     }
     // Only these exact, public routes support HEAD. Never subscribe a crawler to the feed.
     if(req.method==='GET'||req.method==='HEAD'){
@@ -196,6 +208,7 @@ server.listen(port,host,()=>{
     const now=performance.now(),delta=Math.min(30,(now-last)/1000);last=now;
     const phase=s.lift?.phase,said=s.lineId;
     const was=s.stage,walking=s.move,hand=s.hand,gear=s.gear,job=s.job;syncLayout(s,Date.now());warehouse.scan();tick(s,delta);
+    updateAudience();
     practice.poll(live.viewers,gate.reviewing);
     void mail.poll(gate.reviewing);
     if(s.stage!==was||phase!==s.lift?.phase||now-checkpoint>(s.run?1000:15000)){save();checkpoint=now}

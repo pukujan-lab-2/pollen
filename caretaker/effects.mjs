@@ -1,4 +1,4 @@
-// The browser builds a small mono sound bank once, on the first speaker tap.
+// The browser builds a small mono sound bank once, on the first user gesture.
 // No speech, network requests, extra stream fields or repeated audio rendering.
 const rate=24000, tau=2*Math.PI;
 export function soundBank(ctx){
@@ -137,7 +137,8 @@ export function motorFor(pose,truck){
 }
 
 export function effects(button,icon,notify){
-  let ctx,bank,output,on=false,prev,motor;
+  let ctx,bank,output,on=true,prev,motor,starting=false;
+  try{on=localStorage.getItem('pollen.sound')!=='off'}catch{}
   const active=new Set();
   function play(name,loop=false,speed=1){
     const source=ctx.createBufferSource(),gain=ctx.createGain(),t=ctx.currentTime;
@@ -178,31 +179,38 @@ export function effects(button,icon,notify){
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden)mute();
   });
-  button.onclick=async()=>{
-    if(on){
-      on=false;mute();update();
-      const closing=ctx;
-      setTimeout(()=>{if(!on&&!button.disabled&&closing.state==='running')void closing.suspend()},100);
-      return;
-    }
+  async function start(){
+    if(!on||starting||document.hidden||ctx?.state==='running'&&bank)return;
+    starting=true;
     try{
-      button.disabled=true;
       if(!ctx){
         ctx=new AudioContext();
         output=ctx.createGain();output.gain.value=.48;output.connect(ctx.destination);
       }
       await ctx.resume();
       bank??=soundBank(ctx);
-      on=true;update();
-      if(!document.hidden)play('hello');
-    }catch{notify('Sound isn’t available on this device.')}
-    finally{button.disabled=false}
+      if(on&&!document.hidden&&ctx.state==='running')play('hello');
+    }catch{
+      on=false;update();notify('Sound isn’t available on this device.');
+    }finally{starting=false}
+  }
+  function unlock(event){
+    if(!button.contains(event.target)&&!event.repeat)void start();
+  }
+  for(const name of ['pointerdown','pointerup','keydown','click'])document.addEventListener(name,unlock,true);
+  button.onclick=()=>{
+    on=!on;
+    try{localStorage.setItem('pollen.sound',on?'on':'off')}catch{}
+    update();
+    if(on){void start();return}
+    mute();
+    setTimeout(()=>{if(!on&&ctx?.state==='running')void ctx.suspend()},100);
   };
 
   // Sample the exact pose being drawn. Stationary actions use one-shot cues,
   // and motors stop at the end of the path even between server heartbeats.
   return (pose,truck,t)=>{
-    if(!on||document.hidden||ctx.state!=='running')return;
+    if(!on||document.hidden||!bank||ctx?.state!=='running')return;
     const s=pose.state;
     if(t-s.received>1800||s.paused){
       if(prev||motor)mute();

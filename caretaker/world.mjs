@@ -564,7 +564,7 @@ export function meterResponse(r,tokens,cost,inputTokens,outputTokens,thinking){
   if(Number.isFinite(cost)&&cost>0){r.usage.priced++;r.usage.cost+=cost}
 }
 export function publicState(s){
-  const {queue,reports,notes,lastScene,practiceArt,run:r,events,letters,lastReview,nextMailAt,...world}=s;
+  const {submissions,queue,reports,notes,lastScene,practiceArt,run:r,events,letters,lastReview,nextMailAt,...world}=s;
   // Include short-lived lines even when two actions land between heartbeats.
   const chat=events.slice(-3).filter(e=>e.id).map(({id,at,line,face})=>({id,at,line,face}));
   // Keep the model's visitor-facing comments readable between rapid tool events.

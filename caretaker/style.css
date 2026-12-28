@@ -599,3 +599,10 @@ body:has(#introTour:not([hidden])) #clock{opacity:.48}
  #cameraStrip{top:28px}
  #cameraStrip button{min-height:26px}
 }
+
+.submissionNote{font-size:11px;line-height:1.4;color:#adc1da;margin:9px 0}
+/* The lab audience is part of the game HUD. */
+#labAudience{position:absolute;left:0;top:58px;border-radius:12px;height:33px;padding:0 11px;display:inline-flex;align-items:center;gap:7px;font:700 14px var(--face);font-variant-numeric:tabular-nums;letter-spacing:.03em;pointer-events:auto;box-shadow:0 3px 12px #05102933;background:#101f36ee}
+#labAudience svg{color:#ff7386;width:18px;height:18px}
+@media(max-width:940px){#labAudience{left:122px;top:57px}}
+@media(max-width:760px){#labAudience{left:106px;top:48px;height:35px;font-size:13px;gap:6px;padding:0 10px}}
