@@ -12,7 +12,7 @@ const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 const write=(el,s)=>{if(el.textContent!==s)el.textContent=s};
 const clock=ms=>[Math.floor(ms/60000),Math.floor(ms/1000)%60].map(n=>String(n).padStart(2,'0')).join(':');
 const period=trialSeconds*1000;
-const modelURL='/fork-model.js?v=airdrop1';
+const modelURL='/fork-model.js?v=throw1';
 const rowsFor=book=>book.runs.map(row=>({...row,bay:book.bay}));
 function tile(grid,click){
   const el=document.createElement('button');
@@ -147,8 +147,8 @@ export async function showReplay(sound){
     if(game){
       write($('taskLine'),inside?'Yellow dots show the predicted bounce. Switch to Overhead to drop the ball.':
         editing?'Drag a box to change the path. The inspector kicks the ball when close.':
-        'Tap the floor or drag the ball. Yellow dots show its predicted path.');
-      write($('bayLabel'),'Dock shuttle');
+        'Flick the ball to throw it. Tap the floor to drop it straight down.');
+      write($('bayLabel'),'Private run');
       return;
     }
     if(!summary.hidden)report(current,focus,select);
@@ -313,7 +313,12 @@ export async function showReplay(sound){
     previous=t;
     const wall=now();
     if(game){
+      const before=air.picked;
       air=game.step(Math.max(0,t-latest)/1000);latest=t;
+      if(before!==air.picked){
+        undo=initialCrates=null;$('undoCrate').hidden=true;
+        editor.inventoryChanged();
+      }
       air.pose.signal=air.signal;
       if(!inside&&!editor.gesture)editor.start(practice);
       write($('walkStatus'),air.signal.reason);
@@ -356,7 +361,7 @@ export async function showReplay(sound){
     const base=local?1+(loop%3)*4:page.group;
     const order=visibleRoutes(page.book.best,base,page.comparison?.previous.number);
     const remaining=Math.max(0,Math.ceil((page.nextAt-wall)/1000)*1000);
-    const status=game?'Your copy · '+air.kicks+' kick'+(air.kicks===1?'':'s')+' · '+air.bumps+' box hit'+(air.bumps===1?'':'s'):local?'Your copy · '+page.book.passed+'/10 clear':held?'Route '+focus+' · '+frame.pose.walk.stops+' stops':
+    const status=game?air.delivered+' delivered · '+air.returned+' shelved · '+air.kicks+' kick'+(air.kicks===1?'':'s'):local?'Your copy · '+page.book.passed+'/10 clear':held?'Route '+focus+' · '+frame.pose.walk.stops+' stops':
       elapsed<4.6?'Restocking…':remaining?'New layout in '+clock(remaining):'Waiting for the truck';
     write($('simClock'),status);
     gl.setScissorTest(false);gl.clear();gl.setScissorTest(true);

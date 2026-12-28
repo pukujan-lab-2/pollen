@@ -24,7 +24,7 @@ export function truckHUD(objects){
       const {node,kind,bay}=o;
       if(!node.visible||kind==='load')continue;
       ctx.save();ctx.translate(node.position.x,node.position.z);ctx.rotate(-node.rotation.y);
-      ctx.fillStyle=kind==='rack'&&bay!==row.bay?'#597692':colors[kind];
+      ctx.fillStyle=kind==='rack'&&bay!==(p.signal?'ABCD'[p.signal.task.i-5]:row.bay)?'#597692':colors[kind];
       const [w,,d]=o.size;ctx.fillRect(-w/2,-d/2,w,d);ctx.restore();
     }
     ctx.beginPath();ctx.moveTo(0,-14.7);
@@ -78,11 +78,12 @@ export function truckHUD(objects){
         if(point.z>=-1&&point.z<=1)occupied.push({left:(point.x+1)*w/2-48,top:(1-point.y)*h/2-10});
       }
     }
-    const loaded=['lift','carry'].includes(pose.phase)||pose.phase==='lower'&&pose.z<-13;
+    const loaded=pose.signal?!!pose.load:['lift','carry'].includes(pose.phase)||pose.phase==='lower'&&pose.z<-13;
     for(let i=0;i<objects.length;i++){
       const o=objects[i],{el,label}=tags[i],{node,kind,size}=o;
       const skipLabel=pose.signal&&kind==='box'&&(!compact||o!==nearest)||compact&&kind==='box'&&++index!==pick&&o!==nearest;
-      if(!node.visible||pose.signal&&kind==='rack'||o.bay&&o.bay!==row.bay||kind==='load'&&!loaded||
+      const targetBay=pose.signal?'ABCD'[kind==='load'?pose.load?.bay:pose.signal.task.i-5]:row.bay;
+      if(!node.visible||pose.signal&&kind==='rack'&&pose.signal.task.kind==='retrieve'||o.bay&&o.bay!==targetBay||kind==='load'&&!loaded||
           kind==='rack'&&(loaded||['belt','ready','park','lower'].includes(pose.phase))){
         el.hidden=true;continue;
       }

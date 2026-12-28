@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {trajectory} from '../caretaker/flight.mjs';
 import {orb,radius,bounce,drift,boundaries,distance} from '../caretaker/arena.mjs';
+import {flick} from '../caretaker/throw.mjs';
 import {driver} from '../caretaker/driver.mjs';
 import {odometer,sense} from '../caretaker/instruments.mjs';
 import {shiftFor} from '../caretaker/dynamics.mjs';
@@ -46,7 +47,7 @@ test('a low ball pushes a carton, a high one clears it, and walls and floor refl
 test('a crate cuts the ball track, including unscored forecasts, until reacquisition',()=>{
   const packet=(boxes=[],x=0)=>sense(room,bot,boxes,person,orb(x,-20,0,0,radius));
   const a=packet(),occluded=packet([{x:0,z:-19.05,yaw:0}]);
-  assert.deepEqual(Object.keys(a).sort(),['beams','imu','tags','wheel']);
+  assert.deepEqual(Object.keys(a).sort(),['beams','forks','imu','tags','wheel']);
   assert.equal(a.beams.length,72);
   for(const t of a.tags)assert.deepEqual(Object.keys(t).sort(),['cam','id','range','u','v']);
   assert.ok(distance(odometer()(a).points.ball,{x:0,z:-20})<.01);
@@ -78,9 +79,14 @@ test('a viewer can hold the ball indefinitely and resting for a minute triggers 
   assert.equal(f.drops,3);
   assert.ok(distance(f.ball,f.pose.walk.worker)<2.2);
   assert.ok(f.ball.y>3);
+  assert.ok(Math.hypot(f.ball.vx,f.ball.vz)>1);
+  assert.ok(Math.abs(f.ball.spinY)>.1);
+  const {vx,vz,twist}=f.ball;
+  g.drop();
+  assert.notDeepEqual([g.frame().ball.vx,g.frame().ball.vz,g.frame().ball.twist],[vx,vz,twist]);
 });
 
-test('a seeded shuttle senses kicks, brakes and scores only after a later observation',()=>{
+test('a seeded delivery senses kicks, brakes and scores only after a later observation',()=>{
   const l=shiftFor(6001990),before=structuredClone(l),g=ballGame(l,938000);
   let f,conflict=false,pass=false,scored=false;
   for(let i=0;i<300;i++){
@@ -106,7 +112,7 @@ test('a seeded shuttle senses kicks, brakes and scores only after a later observ
   assert.ok(conflict);
 });
 
-test('an impassable row stops the shuttle and removing it permits a new route',()=>{
+test('an impassable row stops the forklift and removing it permits a new route',()=>{
   const g=ballGame(layout,938001);
   assert.ok(g.hold({x:-6.55,z:-12.4}));
   assert.ok(g.edit(barrier()));
@@ -116,4 +122,79 @@ test('an impassable row stops the shuttle and removing it permits a new route',(
   assert.ok(g.edit([]));
   for(let i=0;i<40;i++)g.step(.1);
   assert.ok(g.frame().signal.route.length);
+});
+
+test('the last drag direction sets the throw, with a brief grace period and a stationary drop',()=>{
+  const swipe=flick({x:0,z:0},0);
+  swipe.move({x:1.5,z:0},120);
+  const v=swipe.velocity(200);
+  assert.ok(v.x>5&&v.x<=6.6);
+  assert.equal(v.z,0);
+  swipe.move({x:1.4,z:0},180);
+  swipe.move({x:.6,z:0},260);
+  assert.ok(swipe.velocity(265).x<0);
+  assert.deepEqual(swipe.velocity(730),{x:0,z:0});
+  const g=ballGame(layout);
+  g.hold({x:0,z:-22});g.release(v);
+  assert.ok(g.step(.25).ball.x>1.2);
+  g.hold({x:0,z:-22});g.release({x:0,z:-3});
+  assert.ok(g.step(.25).ball.z< -22.7);
+});
+
+test('an inspector steps toward a nearby drop, kicks at foot height and resumes patrol',()=>{
+  const g=ballGame(layout,938000);
+  assert.ok(g.edit([]));
+  const w=g.frame().pose.walk.worker,origin={...w},nearby={x:w.x+2.2,z:w.z};
+  assert.ok(g.drop(nearby));
+  const start=g.step(.2);
+  assert.ok(start.pose.walk.worker.intercept);
+  assert.equal(start.kicks,0);
+  let f=start;
+  for(let i=0;i<90&&!f.kicks;i++)f=g.step(.035);
+  assert.equal(f.kicks,1);
+  assert.ok(distance(w,origin)>1.1&&distance(w,f.ball)<1.2);
+  assert.ok(f.ball.y<.75);
+  assert.ok(Math.hypot(f.ball.vx,f.ball.vz)>3);
+  g.hold(nearby);
+  for(let i=0;i<18;i++)assert.equal(g.step(.1).pose.walk.worker.intercept,false);
+  assert.ok(distance(w,nearby)>.96);
+});
+
+test('supply goes to the belt before a loose carton fills the exact vacancy',()=>{
+  const g=ballGame(layout,938000);
+  let slot,carried=false,f;
+  for(let i=0;i<850;i++){
+    f=g.step(.1);
+    const {load,shelves}=f.pose;
+    if(load?.kind==='supply'){
+      slot=load.bay;
+      assert.equal(shelves[slot],null);
+    }
+    if(load?.kind==='return'){
+      assert.equal(f.delivered,1);
+      assert.equal(f.boxes.length,2);
+      assert.equal(shelves[slot],null);
+      carried=true;
+    }
+    if(f.returned)break;
+  }
+  assert.ok(carried);
+  assert.equal(f.returned,1);
+  assert.equal(f.pose.shelves[slot].kind,'return');
+  assert.equal(f.pose.load,null);
+});
+
+test('moving the selected carton before insertion cancels the stale pickup',()=>{
+  const g=ballGame(layout,938000);
+  let f;
+  for(let i=0;i<550;i++){
+    f=g.step(.1);
+    if(f.signal.task.kind==='retrieve'&&f.signal.task.mode==='insert')break;
+  }
+  const t=f.signal.task;
+  assert.equal(t.kind,'retrieve');
+  assert.equal(t.mode,'insert');
+  assert.ok(g.edit(f.boxes.map((b,i)=>i===t.i?{...b,x:-5,z:-22.9}:b)));
+  for(let i=0;i<12;i++)assert.equal(g.step(.1).picked,0);
+  assert.equal(g.frame().boxes.length,3);
 });

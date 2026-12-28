@@ -51,9 +51,14 @@ export function patrol(scene,objects){
     worker.position.set(w.x,0,w.z);worker.rotation.y=w.kick>0?w.kickYaw:w.yaw;
     const angle=w.travel*4.65,amount=Math.min(1,w.speed);
     body.position.y=.035*Math.abs(Math.sin(angle))*amount;
+    const windup=w.intercept&&w.speed<.2,follow=w.kick>0?Math.sin(w.kick/.39*Math.PI):0;
+    body.rotation.z=follow*.19;
+    body.rotation.x=windup?.11:-follow*.13;
     for(const {arm,leg,side} of limbs){
       const swing=side*.46*Math.sin(angle)*amount;
-      leg.rotation.x=w.kick>0&&side===1?-1.19*Math.sin(w.kick/.39*Math.PI):swing;arm.rotation.x=-swing*.7-(side>0?.58:.07);
+      leg.rotation.x=side===1&&windup?.48:side===1&&follow?-1.27*follow:swing;
+      arm.rotation.z=side*(follow*.48+(windup?.25:0));
+      arm.rotation.x=-swing*.7-(side>0?.58:.07)+side*follow*.49;
     }
     if(lead){
       marker.position.set(lead.x,.163,lead.z);

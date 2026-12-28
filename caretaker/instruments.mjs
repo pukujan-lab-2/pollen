@@ -39,19 +39,21 @@ export function sense(room,bot,boxes,person,sphere){
   });
   // Reflective strips along the walls, the rack faces and the conveyor.
   room.fixed.forEach((r,i)=>{
-    if(i>=4)tag('station'+i,r,r.h, r);
+    if(i>=4)tag('station'+i,r,r.h,r);
+    if(i>4)tag('station'+i+'R',{x:r.x+.72*Math.cos(r.yaw),z:r.z-.72*Math.sin(r.yaw)},r.h,r);
   });
   for(let k=0;k<72;k++){
     const a=k*Math.PI/36+bot.yaw,dx=Math.sin(a),dz=Math.cos(a);
-    let dist=24,wall=false;
+    let dist=24,wall=false,surface;
     for(let i=0;i<solids.length;i++){
       const r=solids[i],h=hit(bot.x,bot.z,dx,dz,r);
       if(!h||h[0]>dist||h[0]<=0)continue;
-      dist=h[0];wall=i<4;
+      dist=h[0];wall=i<4;surface=i<room.fixed.length?'fixed':r===human?'worker':'crate'+(i-room.fixed.length);
     }
-    beams.push([k,quant(dist,100),wall]);
+    beams.push([k,quant(dist,100),wall,surface]);
   }
-  return {tags,beams,imu:{heading:quant(bot.yaw,10000),acceleration:quant(bot.accel||0)},
+  const forks={height:quant(bot.h??.32),load:bot.load?.kind??null};
+  return {tags,beams,forks,imu:{heading:quant(bot.yaw,10000),acceleration:quant(bot.accel||0)},
     wheel:quant(bot.travel,10000)};
 }
 // Robot side. No world transform, mesh, velocity label or random seed crosses
@@ -60,8 +62,9 @@ export function odometer(){
   const p={x:0,z:-14.7,yaw:Math.PI,travel:0};
   return packet=>{
     const {imu,wheel,beams,tags}=packet,move=wheel-p.travel;
+    const mid=(p.yaw+imu.heading)/2;
     p.yaw=imu.heading;p.travel=wheel;
-    p.x+=Math.sin(p.yaw)*move;p.z+=Math.cos(p.yaw)*move;
+    p.x+=Math.sin(mid)*move;p.z+=Math.cos(mid)*move;
     const points={};
     for(const {id,cam,u,v,range} of tags){
       const a=p.yaw+cam*half,dx=(u-128)/128,dy=(368-v)/128;

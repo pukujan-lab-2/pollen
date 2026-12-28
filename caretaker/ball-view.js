@@ -1,3 +1,4 @@
+import {flick} from './throw.mjs';
 import {T,V,group,ring,ball,cyl,pi,aura} from '../src/kit.js';
 const $=id=>document.getElementById(id);
 function write(id,s){const node=$(id);if(node.textContent!==s)node.textContent=s}
@@ -33,6 +34,7 @@ function metrics(f){
   write('orbChecks',String(q.checks));
   write('orbNext',n?[n.x,n.y,n.z].map(x=>x.toFixed(1)).join(' / '):'No track');
   write('orbTrack',f.hold?'In your hand':!b?'Out of sight':!n?'Acquiring':q.settled?'At rest':'Visible');
+  write('orbJobs',f.delivered+' · '+f.returned);
   write('orbKicks',f.kicks+' · '+f.bumps);
   chart(q.scores);
   for(const btn of document.querySelectorAll('[data-grip]'))btn.setAttribute('aria-pressed',+btn.dataset.grip===f.grip);
@@ -47,6 +49,9 @@ export function ballView(scene,objects,grid){
   const shadow=aura(root,0,.145,0,1.14,1.14,'#061534',.76);
   const spot=ring(root,0,.16,0,.48,.032,'!#f4ff81');
   const halo=ring(root,0,.165,0,.51,.044,'!#fdff72');
+  const aim=new T.ArrowHelper(V(1,0,0),V(),1,0xe9ff66);
+  aim.line.material.depthTest=aim.cone.material.depthTest=false;
+  aim.line.renderOrder=aim.cone.renderOrder=5;root.add(aim);
   objects.push({node:piece,kind:'ball',name:'Ball',size:[.63,.63,.63]});
   const rim=new T.MeshBasicMaterial({color:0x132638,side:T.BackSide});
   const dots=Array.from({length:30},(_,i)=>{
@@ -55,7 +60,7 @@ export function ballView(scene,objects,grid){
   });
   const route=Array.from({length:12},()=>cyl(root,0,.135,0,.042,1,'!#4fefd4',6));
   const handler=document.createElement('button');
-  handler.id='ballHandle';handler.hidden=true;handler.setAttribute('aria-label','Pick up and drop the ball');handler.title='Drag, then release to drop';
+  handler.id='ballHandle';handler.hidden=true;handler.setAttribute('aria-label','Pick up and drop the ball');handler.title='Flick to throw or hold still to drop';
   grid.append(handler);
   let camera,rect,state,game,pointer,serial=0,at=0;
   const ray=new T.Raycaster(),plane=new T.Plane(V(0,1,0),-.1);
@@ -64,11 +69,20 @@ export function ballView(scene,objects,grid){
     ray.setFromCamera({x,y},camera);
     return ray.ray.intersectPlane(plane,V());
   }
-  function release(cancel){
+  function move(e){
+    if(!pointer||pointer.id!==e.pointerId||!camera)return;
+    if(!pointer.moved&&Math.hypot(e.clientX-pointer.x,e.clientY-pointer.y)<5)return;
+    if(!pointer.fromBall){pointer=null;return}
+    const p=locate(e);if(!p)return;
+    pointer.moved=true;
+    pointer.swipe.move(p,e.timeStamp);
+    game.hold(p);
+  }
+  function release(cancel,t=performance.now()){
     if(!pointer)return;
-    const {moved,start,fromBall}=pointer;pointer=null;
-    if(fromBall||moved)game.release(cancel?{x:0,z:0}:undefined);
-    else if(!cancel)game.drop(start);
+    const {start,fromBall,swipe}=pointer;pointer=null;
+    if(fromBall)game.release(cancel?{x:0,z:0}:swipe.velocity(t));
+    else if(!cancel)game.drop(start,{x:0,z:0});
   }
   function down(e){
     if(!game||!camera||e.button!==0)return;
@@ -79,7 +93,9 @@ export function ballView(scene,objects,grid){
     const start=locate(e);if(!start)return;
     pointer={id:e.pointerId,start,fromBall,x:e.clientX,y:e.clientY};
     if(fromBall){
-      handler.setPointerCapture(e.pointerId);e.stopPropagation();
+      if(e.isTrusted)handler.setPointerCapture(e.pointerId);
+      e.stopPropagation();
+      pointer.swipe=flick(start,e.timeStamp);
       game.hold(state.ball);
     }
   }
@@ -87,13 +103,15 @@ export function ballView(scene,objects,grid){
   grid.addEventListener('pointermove',e=>{
     if(!pointer||e.pointerId!==pointer.id)return;
     if(!camera){release(true);return}
-    if(Math.hypot(e.clientX-pointer.x,e.clientY-pointer.y)<6)return;
-    if(!pointer.fromBall){pointer=null;return}
-    const p=locate(e);if(!p)return;
-    pointer.moved=true;game.hold(p);
+    for(const sample of e.getCoalescedEvents?.()??[])move(sample);
+    move(e);
   },true);
   for(const name of ['pointerup','pointercancel','lostpointercapture']){
-    grid.addEventListener(name,e=>{if(e.pointerId===pointer?.id)release(name!=='pointerup')},true);
+    grid.addEventListener(name,e=>{
+      if(e.pointerId!==pointer?.id)return;
+      if(name==='pointerup')move(e);
+      release(name!=='pointerup',e.timeStamp);
+    },true);
   }
   handler.onclick=e=>{if(!e.detail&&game)game.drop()};
   for(const btn of document.querySelectorAll('[data-grip]'))btn.onclick=()=>game?.setGrip(+btn.dataset.grip);
@@ -102,7 +120,15 @@ export function ballView(scene,objects,grid){
     camera=cam.isOrthographicCamera?cam:null;rect=bounds;
     piece.visible=true;root.visible=true;
     piece.position.set(b.x,b.y+.08,b.z);
-    piece.rotation.set(b.spinX,0,b.spinZ);
+    piece.rotation.set(b.spinX,b.spinY,b.spinZ);
+    const v=pointer?.swipe?.velocity(stamp);
+    const speed=v?Math.hypot(v.x,v.z):0;
+    aim.visible=speed>.12&&f.hold;
+    if(aim.visible){
+      aim.position.copy(piece.position);
+      aim.setDirection(V(v.x,0,v.z).normalize());
+      aim.setLength(.75+.36*speed,.46,.36);
+    }
     shadow.position.set(b.x,.146,b.z);shadow.scale.setScalar(1+Math.min(.35,b.y*.1));
     spot.position.set(b.x,.157,b.z);spot.scale.setScalar(f.hold?1.42:1);
     halo.visible=f.age<.45&&!f.hold;
@@ -130,8 +156,12 @@ export function ballView(scene,objects,grid){
     return result;
   }
   function caption(f){
-    if(f.hold)return 'Release to drop';
-    if(f.age<1&&f.event)return events[f.event];
+    if(f.hold){
+      const v=pointer?.swipe?.velocity(performance.now());
+      return v&&Math.hypot(v.x,v.z)>.12?'Throw · '+Math.hypot(v.x,v.z).toFixed(1)+' m/s':'Release to drop';
+    }
+    if(f.pose.walk.worker.intercept)return 'Lining up a kick';
+    if(f.age<1&&f.event)return f.event==='drop'&&Math.hypot(f.ball.vx,f.ball.vz)>.5?'Ball in flight':events[f.event];
     if(f.quiet>.5)return 'Drops again in '+Math.max(1,Math.ceil(60-f.quiet))+' s';
     if(f.signal.loss)return 'Ball out of sight';
     return f.signal.path.length?'3 s forecast':'Finding the ball';

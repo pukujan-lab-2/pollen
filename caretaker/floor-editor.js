@@ -43,7 +43,7 @@ export function floorEditor(grid,scene,change){
       drag={id:e.pointerId,x:o.x-p.x,z:o.z-p.z};
     };
     el.onpointermove=e=>{
-      if(e.pointerId!==drag?.id)return;
+      if(!active||e.pointerId!==drag?.id)return;
       const p=locate(e);update(i,p.x+drag.x,p.z+drag.z);
     };
     el.onlostpointercapture=()=>drag=null;
@@ -72,9 +72,10 @@ export function floorEditor(grid,scene,change){
     view=drag=null;
   }
   return {
+    inventoryChanged(){drag=null;active=null;pick=0},
     start(layout){
       if(layout!==active){
-        active=layout;pick=Math.min(pick,active.debris.length-1);
+        active=layout;pick=Math.max(0,Math.min(pick,active.debris.length-1));
         $('removeCrate').disabled=active.debris.length<=1;
         $('addCrate').disabled=active.debris.length>=7;
       }

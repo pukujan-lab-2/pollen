@@ -6,7 +6,10 @@ export function boundaries(layout){
   const edge=.0799*layout.width,low=-28.55,high=-11.66;
   const walls=[tile(-edge-.25,-20,.5,20),tile(edge+.25,-20,.5,20),tile(0,low-.25,20,.5),tile(0,high+.25,20,.5)];
   const fixed=[...walls,tile(2,-12.41,1.52,1.57,0,1.88)];
-  layout.rackX.forEach((x,i)=>fixed.push(tile(x,-26.95,2.75,1.39,layout.angle[i]*Math.PI/180,3.17)));
+  layout.rackX.forEach((x,i)=>{
+    const deck=layout.height[i]/100;
+    fixed.push({...tile(x,-26.95,2.75,1.39,layout.angle[i]*Math.PI/180,deck+2.84),deck});
+  });
   return {edge,low,high,fixed};
 }
 export const crate=o=>tile(o.x,o.z,.90,.84,o.yaw,.86);
@@ -23,7 +26,7 @@ export function available(room,p,r){
   return Math.abs(p.x)+r<room.edge&&p.z-r>room.low&&p.z+r<room.high&&room.fixed.slice(4).every(o=>rectangle(p.x,p.z,o).gap>r);
 }
 export function orb(x,z,vx=0,vz=0,y=3.75,vy=0){
-  return {x,y,z,vx,vy,vz,spinX:0,spinZ:0};
+  return {x,y,z,vx,vy,vz,spinX:0,spinY:0,spinZ:0,twist:0};
 }
 export function roll(b,dt,grip){
   const airborne=b.y>radius+.00001||b.vy>0;
@@ -39,6 +42,13 @@ export function roll(b,dt,grip){
   const factor=v?Math.max(0,1-dt*drag/v):0;
   b.x+=b.vx*dt*(1+factor)*.5;b.z+=b.vz*dt*(1+factor)*.5;
   b.vx*=factor;b.vz*=factor;
+  // Sidespin curves the flight and fades quickly against the floor.
+  if(b.twist){
+    const angle=b.twist*(airborne?.011:.004)*dt,c=Math.cos(angle),s=Math.sin(angle);
+    const vx=b.vx;
+    b.vx=c*vx+s*b.vz;b.vz=c*b.vz-s*vx;
+    b.spinY+=b.twist*dt;b.twist*=Math.exp(-(airborne?.32:2.2)*dt);
+  }
   b.spinX+=b.vz*dt/radius;b.spinZ-=b.vx*dt/radius;
   return hit;
 }

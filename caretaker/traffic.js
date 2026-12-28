@@ -4,7 +4,7 @@ import {waypoints,pathPoint} from './fulfillment.mjs';
 const clamp=n=>Math.min(1,Math.max(0,n));
 const ease=n=>{const k=clamp(n);return k*k*(3-2*k)};
 const dark='#10253a',orange='#fb7536';
-function stripedBox(p){
+export function stripedBox(p){
   const g=group(p);
   box(g,0,0,0,.90,.82,.83,orange,.048);
   for(const s of [-1,1]){

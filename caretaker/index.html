@@ -3,8 +3,8 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- page metadata -->
 <link rel="icon" type="image/svg+xml" href="/pollen.svg">
-<link rel="stylesheet" href="/style.css?v=airdrop1">
-<script defer src="/app.js?v=airdrop1"></script></head>
+<link rel="stylesheet" href="/style.css?v=throw1">
+<script defer src="/app.js?v=throw1"></script></head>
 <body data-mode="map">
 <main id="lab">
   <section id="aboutPollen" aria-label="About this simulation">
@@ -105,8 +105,9 @@
         <p>The simulator keeps grip hidden from the driver. You can change it during a run.</p>
         <div class="comparison"><span>Ball height<b id="orbHeight"></b></span><span>Ball speed<b id="orbSpeed"></b></span></div>
         <h3>Where will it go?</h3>
-        <p>The truck shuttles between the dock and the far side. The yellow dots show the next 3 seconds. The forklift updates them ten times a second. A sudden kick can change the whole path.</p>
+        <p>The truck delivers a carton to the belt, then puts a fallen box in the empty slot. The yellow dots show the next 3 seconds. The forklift updates them ten times a second. A sudden kick can change the whole path.</p>
         <div class="trialData">
+          <div><span>Delivered · shelved</span><b id="orbJobs"></b></div>
           <div><span>Controller</span><b id="orbDecision"></b></div>
           <div><span>Ball tracking</span><b id="orbTrack"></b></div>
           <div><span>Next 1 s · X / Y / Z (m)</span><b id="orbNext"></b></div>

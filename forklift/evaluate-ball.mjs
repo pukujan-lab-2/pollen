@@ -4,18 +4,25 @@ import assert from 'node:assert/strict';
 import {shiftFor} from '../caretaker/dynamics.mjs';
 import {ballGame} from '../caretaker/ball-game.mjs';
 
-const runs=48,seconds=20;
+const runs=64,seconds=90;
+let delivered=0,recovered=0,picked=0,complete=0;
+const pickupTimes=[],shelfTimes=[];
 let observations=0,missed=0,brakes=0,legs=0,proactive=0,kicks=0,bumps=0,stalled=0;
 const scores=[];
 for(let k=0;k<runs;k++){
   const game=ballGame(shiftFor(6001990+k),938000+k);
-  let last,previous='',f;
+  let last,previous='',f,first=false,shelved=false;
   for(let t=0;t<seconds*10;t++){
     f=game.step(.1);
     const q=f.signal;
     assert.ok([0,30].includes(q.path.length));
     assert.ok(Number.isFinite(f.pose.x+f.pose.z+f.ball.x+f.ball.y+f.ball.z));
     observations++;
+    if(!first&&f.pose.load){first=true;pickupTimes.push((t+1)/10)}
+    if(!shelved&&f.returned){shelved=true;shelfTimes.push((t+1)/10)}
+    assert.equal(f.delivered+Number(f.pose.load?.kind==='supply'),4-f.pose.shelves.filter(Boolean).length+f.returned);
+    assert.equal(f.picked,f.returned+Number(f.pose.load?.kind==='return'));
+    assert.equal(f.boxes.length+f.picked,3);
     if(!q.view.points.ball)missed++;
     if(q.reason!==previous&&/for ball$/.test(q.reason)){
       brakes++;
@@ -30,9 +37,16 @@ for(let k=0;k<runs;k++){
   }
   kicks+=f.kicks;bumps+=f.bumps;legs+=f.signal.leg;
   if(!f.signal.leg)stalled++;
+  if(f.delivered&&f.returned)complete++;
+  delivered+=f.delivered;recovered+=f.returned;picked+=f.picked;
 }
 assert.ok(scores.length>0);
 const cm=key=>+(100*scores.reduce((total,r)=>total+r[key],0)/scores.length).toFixed(2);
-console.log({runs,seconds,observations,hidden:missed,kicks,bumps,legs,noLegIn20s:stalled,
+const median=a=>{
+  a.sort((a,b)=>a-b);
+  return (a[Math.floor((a.length-1)/2)]+a[Math.floor(a.length/2)])/2;
+};
+console.log({runs,seconds,observations,hidden:missed,kicks,bumps,transfers:legs,noPickup:stalled,
+  delivered,picked,recovered,complete,medianFirstPickup:median(pickupTimes),medianFirstRecovery:median(shelfTimes),
   ballResponses:brakes,conflictOverOneSecondAhead:proactive,paired1s:scores.length,
   mean3DErrorCm:{jepaWithImpacts:cm('je'),physicsOnly:cm('baseline')}});

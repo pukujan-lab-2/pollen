@@ -3,7 +3,7 @@ import {colors,parts} from './grid.mjs';
 import {patrol} from './person.js';
 import {inspector} from './inspector.mjs';
 import {rehearsal,deliveryPose} from './crossing.mjs';
-import {traffic,routeLines} from './traffic.js';
+import {traffic,routeLines,stripedBox} from './traffic.js';
 import {bays,aisle,shelfZ,hatchZ,dockingPoint,deepZ,trialSeconds} from './fulfillment.mjs';
 
 const lilac='!#bb91ff',mint='!#69ffdc',rail='#445478',steel='#879bb8',safety='#ffb126',ink='#172640';
@@ -278,6 +278,9 @@ export function depot(scene,twin,objects){
     objects.push({node:g,kind:'rack',name:'Bay '+bays[i].bay,size:[2.72,3.28,1.38],y:1.53,bay:bays[i].bay});
     objects.push({node:pack,kind:'load',name:'Load',size:[.91,.7,.84],y:.35,bay:bays[i].bay});
   }
+  const recovered=objects?packs.map(()=>stripedBox(scene)):[];
+  const carried=objects?stripedBox(scene):null;
+  if(carried)objects.push({node:carried,kind:'load',name:'Load',size:[.91,.85,.84]});
   const walk=patrol(scene,objects);
   const floor=traffic(scene,objects),path=routeLines(scene,twin?'#57fff1':'#ffdf77');
   const target=group(scene),glow=twin?'!#55e6ff':'!#ffca56';
@@ -312,7 +315,25 @@ export function depot(scene,twin,objects){
       }
     }
     drive(vehicle,now);fire?.(pose,now);
-    target.visible=!!slot;
+    const task=pose?.signal?.task;
+    target.visible=!!slot||task?.i>=5&&task.kind!=='retrieve';
+    if(!slot&&target.visible){
+      const index=task.i-5;
+      target.position.set(layout.rackX[index],.105,deepZ+.62);
+      target.rotation.y=layout.angle[index]*pi/180;
+    }else target.rotation.y=0;
+    const load=pose?.load,parcel=pose?.beltParcel;
+    if(carried){
+      carried.visible=!!(load?.kind==='return'||load?.orange||parcel?.orange);
+      if(carried.visible){
+        if(load){
+          carried.position.set(...pose.cargo);carried.position.y+=.41;
+          carried.rotation.y=pose.yaw+load.yaw;
+        }else{
+          carried.position.set(2,1.03,-12.41+parcel.progress*1.45);carried.rotation.y=0;
+        }
+      }
+    }
     if(slot)target.position.set(trial.rackX??slot.x,.105,(trial.rackX==null?shelfZ:deepZ)+.62);
     axis.visible=!hideAxes&&!!trial&&((twin&&trial.lane==null)||['align','contact','impact','short'].includes(pose?.phase));
     if(axis.visible)axis.position.set(vehicle.x+.68,vehicle.h+.12,vehicle.z-.96);
@@ -322,6 +343,23 @@ export function depot(scene,twin,objects){
       const a=(layout?.angle?.[i]??0)*pi/180;
       g.position.set(layout?.rackX?.[i]??bays[i].x*factor,y-.31,layout?.rackX?deepZ:shelfZ);
       g.rotation.y=a;
+      if(recovered[i])recovered[i].visible=false;
+      if(pose?.shelves){
+        const orange=recovered[i],stock=pose.shelves[i];
+        orange.visible=stock?.kind==='return';
+        if(orange.visible){
+          orange.position.set(g.position.x,y+.41,g.position.z);orange.rotation.y=a;
+        }
+        pack.visible=stock?.kind==='supply'||load?.bay===i&&!load.orange||parcel?.bay===i&&!parcel.orange;
+        if(load?.bay===i){
+          pack.position.set(...pose.cargo);pack.rotation.y=pose.yaw+pi;
+        }else if(parcel?.bay===i){
+          pack.position.set(2,.62,-12.41+parcel.progress*1.45);pack.rotation.y=0;
+        }else{
+          pack.position.set(g.position.x,y,g.position.z);pack.rotation.y=a;
+        }
+        return;
+      }
       pack.visible=!moving||pose.belt<.45;
       if(moving){
         pack.position.set(...pose.cargo);
