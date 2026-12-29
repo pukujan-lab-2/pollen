@@ -1,15 +1,56 @@
-# Pollen hosting
+# How Pollen reaches production
 
-This directory builds the public instance of Pollen at `pollen.design-bakery.com`. Server Management owns its Komodo job, tunnel and DNS.
+The [private Pollen repository](https://github.com/pukujan-lab-2/pollen/tree/main) owns application code, weights, [image build](Dockerfile) and [Compose](docker-compose.vps.yml). **GitHub main is the source of truth.** Komodo regularly compares that revision with the image serving [Pollen](https://pollen.design-bakery.com/).
 
-## Runtime
+[Server Management](https://github.com/pukujan-lab-2/server-management/blob/main/komodo/resources/pollen.toml) owns the Komodo resources. Its [service registry](https://github.com/pukujan-lab-2/server-management/blob/main/vps/services.toml) and [operating notes](https://github.com/pukujan-lab-2/server-management/blob/main/docs/pollen.md) cover the host, tunnel and DNS. Credentials and live data stay outside both repositories.
 
-- Komodo checks out a private Pollen repository and runs `vps/autodeploy.sh` from this directory. The script builds a Node image tagged with the checkout revision and writes only the tag to the Compose environment file.
-- Compose runs one web container with a 256 MiB cap, a read-only filesystem and a dedicated writable volume at `/lab/caretaker/.state`. Only one process can own the shared world. The public lab never restores the Mac’s checkpoint or uses its Octo credentials.
-- The service reads `INFERHUB_API_KEY` from the host-managed runtime environment file. The fallback gateway is on the private model network. Secrets stay outside source, images and browser files. No Hindsight, speech worker or audio files are required.
-- The public origin must be HTTPS. The edge forwards the public host to port 8080 and must pass through the long-lived event stream without buffering. The liveness path is `/healthz`. Clients receive compact server-sent events, render WebGL and synthesize optional effects locally.
-- A server reservation covers moderation, drawing and the active experiment. The public gate checks names, limits review attempts to six per rolling minute across the lab and rejects submissions when moderation is unavailable. A viewer cannot send a command to pause, restart or change speed. The loopback development server skips provider moderation.
+## From commit to container
 
-## Local verification
+1. Komodo’s `pollen-deploy-on-push` runs on a schedule, at second 19 of every third minute. It pulls the private `main` checkout into `/home/ubuntu/apps/pollen` on the VPS, cloning if needed.
+2. If the running `web` image already matches the commit, Komodo skips deployment. A missing or different tag triggers the `pollen` stack. A documentation commit can therefore trigger a build too.
+3. The stack calls [autodeploy.sh](vps/autodeploy.sh) from this directory. It takes an exclusive lock, checks the host-managed runtime configuration and builds `pollen:<first 12 characters of HEAD>`.
+4. The Node 24 Alpine build installs locked dependencies, runs `node --test caretaker/test.mjs` and [bundles the client](build-client.mjs). Only a successful build replaces `deploy/.env` with the new `TAG` value.
+5. Compose runs the selected image as `pollen-web`. The edge routes the public HTTPS host to `pollen-web:8080`. Server-sent events must pass through without buffering.
 
-From the Pollen directory, run `npm run test:caretaker`, `node deploy/build-client.mjs` and `node deploy/test-public.mjs`. The smoke test runs a temporary copy with fake provider responses bound to loopback. It checks static assets, private paths, public controls, moderation and ten simultaneous submissions. It does not exercise Docker, a live gateway or the shared tunnel.
+## Check changes locally
+
+Run these commands from the repository root on Node 24.
+
+```sh
+npm ci
+npm test
+npm run test:audience
+npm run build
+npm run test:public
+```
+
+The [public smoke test](test-public.mjs) uses fake providers on loopback. It checks public assets and metadata, private paths, moderation, control restrictions and ten simultaneous submissions. The local suite covers more than the image build. Docker, live providers and edge routing need separate verification.
+
+## Verify the release
+
+From an authorized workstation with the `vps` SSH alias, compare the first 12 hexadecimal characters across GitHub, the checkout and the running image.
+
+```sh
+git ls-remote origin refs/heads/main
+ssh vps 'cd /home/ubuntu/apps/pollen && git -c safe.directory="$PWD" rev-parse HEAD'
+ssh vps 'docker inspect --format "{{.Config.Image}} {{.State.Health.Status}}" pollen-web'
+curl --fail --silent --show-error https://pollen.design-bakery.com/healthz
+```
+
+Expect a matching tag, `healthy` and `{"ok":true}`. The health endpoint proves the process responds. Verify the [greenhouse](https://pollen.design-bakery.com/) and [forklift](https://pollen.design-bakery.com/forklift) separately. A healthy process can still have an unreachable provider.
+
+| Symptom | Check |
+| --- | --- |
+| Checkout behind GitHub | Last scheduled action, repository authentication and pull or clone result. |
+| Image behind checkout | Stack build log, deploy lock, runtime file availability and caretaker tests. The previous tag can remain after a failed build. |
+| Local health succeeds, public page fails | Edge network, public host, tunnel and DNS in Server Management. |
+| Lab loads but stops updating | Inspect the long-lived `/events?v=4` stream and edge buffering. |
+| Public experiments cannot start | Check the existing reservation, rate limit and moderation provider before retrying. |
+
+## State and rollback
+
+A single non-root Node process owns the shared world. Compose sets a 256 MiB limit and read-only filesystem. The writable `pollen-public-state` volume mounts at `/lab/caretaker/.state`. Preserve it across releases. The hosted lab skips the Mac’s Octo sync and private checkpoint.
+
+`/home/ubuntu/apps/pollen.env` supplies `INFERHUB_API_KEY`. The fallback gateway uses the private model network. The generated Compose tag file is separate from that runtime file.
+
+To roll back application code, revert the affected change on GitHub `main`, let the scheduled action deploy the revert, then repeat the checks above. A code revert leaves the public checkpoint intact. Check state compatibility before reverting a change to the checkpoint format. Direct edits to the host checkout can conflict with the next pull.
