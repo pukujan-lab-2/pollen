@@ -4,6 +4,10 @@ Pip has a greenhouse to save, a workshop to run and a warehouse full of people w
 
 [Visit the greenhouse](https://pollen.design-bakery.com/) · [Try the forklift](https://pollen.design-bakery.com/forklift) · [Compare ten routes](https://pollen.design-bakery.com/forklift#trials)
 
+**Today** · Watch a shared delivery or run a private simulation in the [forklift lab](forklift/README.md). Block an aisle, flick a ball toward the load and see why the simulated truck slows down.
+
+**Future goal** · Could the truck spot someone at a blind crossing, stop without losing its load and still finish the order? The proposed [warehouse digital twin](docs/warehouse-twin/PROJECT.md) would test that in a shared 3D physics simulation on the server. The driver would have to rely on its own instruments. Pollen has no connection to a real forklift. See the [goals](docs/warehouse-twin/GOALS.md) and [implementation plan](docs/warehouse-twin/IMPLEMENTATION-PLAN.md).
+
 [![Pip beside a row of greenhouse plants. Can Pip save the plants?](caretaker/previews/greenhouse.png)](https://pollen.design-bakery.com/)
 
 ## What can I try?
@@ -20,7 +24,7 @@ One way to stump the truck is to block the only open shelf for a box it’s alre
 
 **Pip** uses a language model to interpret clues, choose tools, write short workshop programs and review earlier repairs. The simulation checks every action against Pip’s location, inventory and task.
 
-**The forklift** uses five small prediction models trained on simulated examples. They cover fork alignment, aisle clearance, inspectors, ball motion and shelf fit. Separate code plans routes, reads QR codes and simulates impacts. The models run on a CPU with fixed weights. Pollen uses its own JEPA-style networks and simulated sensor readings.
+**The forklift** uses five small, custom JEPA-style models for fork alignment, aisle clearance, inspector motion, ball motion and shelf fit. They run on a CPU with fixed weights trained offline on simulated measurements such as marker positions and distances. A geometric planner picks the route. Rules decide when to brake. JavaScript physics determines what happens to the load.
 
 [How Pollen works](docs/architecture.md) follows a repair from the first clue to the last delivery. The [forklift guide](forklift/README.md) explains the models, their limits and how to reproduce the results.
 
@@ -63,6 +67,7 @@ The first two commands test the simulation and the audience fixture. The build c
 | Warehouse and sensors | [Route trials](caretaker/trials.mjs) · [Private run](caretaker/ball-game.mjs) · [Driver](caretaker/driver.mjs) · [Sensor report](caretaker/sensor-report.js) |
 | 3D scene and sound | [Lab view](caretaker/view.js) · [Forklift view](caretaker/fork-view.js) · [3D helpers](src/kit.js) · [Audio](caretaker/effects.mjs) |
 | Training and measurements | [Forklift experiments](forklift/) · [Test scripts](package.json) |
+| Future warehouse digital twin | [Current vs. planned](docs/architecture.md#current-lab-and-future-digital-twin) · [Project](docs/warehouse-twin/PROJECT.md) · [Acceptance tests](docs/warehouse-twin/GOALS.md#scenario-tests) · [Milestones](docs/warehouse-twin/IMPLEMENTATION-PLAN.md#milestones) |
 | Release and dependencies | [Deployment](deploy/) · [Third-party notices](notices/) |
 
 The eye counter is synthetic. It measures neither visitors nor experiment submissions. [Data and retention](docs/architecture.md#data-and-retention) explains what the lab actually records.

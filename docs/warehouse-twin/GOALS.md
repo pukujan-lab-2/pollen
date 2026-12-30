@@ -4,7 +4,9 @@
 
 [Project brief](PROJECT.md) · [Engineering plan](IMPLEMENTATION-PLAN.md) · [Scenario tests](#scenario-tests) · [Comparison rules](#comparison-rules) · [Definition of done](#definition-of-done)
 
-**Status on 29 December 2026** · These are proposed acceptance criteria for a new simulation. No gate has been run. Numerical limits below are starting engineering targets for repeatable synthetic tests. They carry no authority for a real truck. Freeze the version of each limit before a scored run. Changing a limit creates a new evaluation version and leaves the original result visible.
+**Measured today** · The existing lab reports [ball forecast errors](../../forklift/README.md#ball-benchmark) and [alignment and crossing results](../../forklift/README.md#alignment-and-crossing-benchmarks). Those tests cover the current JavaScript simulation.
+
+**Future goals · 29 December 2026** · These are proposed acceptance criteria for the warehouse digital twin. No gate has been run. Numerical limits below are starting engineering targets for repeatable synthetic tests. They carry no authority for a real truck. Freeze the version of each limit before a scored run. Changing a limit creates a new evaluation version and leaves the original result visible.
 
 ## What must work
 

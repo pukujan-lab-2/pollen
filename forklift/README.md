@@ -2,6 +2,10 @@
 
 [Start a sensor run](https://pollen.design-bakery.com/forklift) · [Compare ten routes](https://pollen.design-bakery.com/forklift#trials) · [Watch Pip](https://pollen.design-bakery.com/)
 
+**Today** · The server runs shared deliveries. Your browser runs a private experiment when you open **Sensor run**. Both use JavaScript physics. The [three views](../docs/architecture.md#three-views-of-the-warehouse) show different parts of the lab.
+
+**Future goal** · Could a loaded truck brake in time for someone emerging from a blind aisle, then finish the order? The [warehouse digital twin](../docs/warehouse-twin/PROJECT.md) would run 3D physics on the server, give the driver only emulated sensor readings and its own feedback, and check each move with an independent guard. The [crossing test](../docs/warehouse-twin/GOALS.md#one-test-in-full) and [implementation plan](../docs/warehouse-twin/IMPLEMENTATION-PLAN.md) describe future work.
+
 ![Four blue trucks replay different routes through one warehouse](../caretaker/previews/forklift-trials.png)
 
 ## Which run am I watching?
@@ -14,17 +18,19 @@
 
 ## What does JEPA predict?
 
-Pollen’s five small models use a joint embedding predictive architecture (JEPA). An encoder turns measurements into a short list of numbers. A predictor estimates how that representation will change. The controller uses the estimates to compare actions or anticipate motion. The simulator measures the actual outcome.
+Pollen’s five small models use a joint embedding predictive architecture (JEPA). Each was trained offline on simulated examples. An encoder turns measurements such as the spacing between two reflectors into a short list of numbers. A predictor estimates how that representation will change. The controller uses the estimates to compare actions or anticipate motion. The simulator measures the actual outcome.
 
 | Model | Learned parameters | What it estimates | Used in |
 | --- | ---: | --- | --- |
 | [Fork alignment](../caretaker/forecaster.mjs) | 1,749 | Final offset for 125 control choices, half a second ahead | Route trials |
 | [Aisle clearance](../caretaker/trials.mjs) | 1,749 | Where a carton will be relative to the truck after braking | Route trials |
-| [Inspector](../caretaker/walker-model.mjs) | 1,765 | Six future positions up to 1.5 seconds ahead | Crossings and sensor runs |
-| [Ball](../caretaker/flight.mjs) | 5,872 | Free flight, bounce and roll out to three seconds | Sensor runs |
+| [Inspector](../caretaker/walker-model.mjs) | 1,765 | Six future positions up to 1.5 seconds ahead | Crossing trials, sensor runs and shared deliveries |
+| [Ball](../caretaker/flight.mjs) | 5,872 | Free flight, bounce and roll out to three seconds | Sensor runs and shared deliveries |
 | [Shelf fit](../caretaker/fit.mjs) | 1,765 | Space around a carton for each proposed lift | Shelf transfers |
 
-The five networks contain 12,900 weights and biases in total. They run with fixed weights on a CPU. [Virtual sensors](../caretaker/instruments.mjs) supply measurements. [The driver](../caretaker/driver.mjs) plans a route geometrically. QR decoding, box motion after impacts and the damage indicator use separate algorithms.
+The five networks contain 12,900 weights and biases in total. They run with fixed weights on a CPU. Alignment, aisle clearance and shelf fit already take proposed controls as inputs. The inspector and ball models take a time horizon. Changing the proposed steering angle alone won’t change where they predict a person or ball will go.
+
+In a private run, [virtual sensors](../caretaker/instruments.mjs) supply measurements. [The driver](../caretaker/driver.mjs) plans a route geometrically and applies rules for yielding and braking. QR decoding, box motion after impacts and the damage indicator use separate algorithms. The proposed [driving model](../docs/warehouse-twin/IMPLEMENTATION-PLAN.md#driving-loop) would compare how different sequences of commands change what the truck expects to sense next.
 
 ## Shared dispatch
 
@@ -70,7 +76,9 @@ Camera audio is local. Each source is projected into the current view for stereo
 
 ## Reading Sensor report
 
-The controller receives four simulated camera views encoded as visible marker IDs, pixel centroids and depth, 72 planar range beams, wheel travel, heading, acceleration and fork readings every 0.1 seconds of simulation time. It knows the dock origin and typical object sizes. Obstructions can hide a marker. The controller has no access to future kicks, user input, the patrol generator, the floor grip or simulator coordinates. A geometric planner routes around obstacles. A separate range check can stop the truck. The simulator handles contact and motion at 120 Hz. Visitor labels and the minimap use scene coordinates.
+Every 0.1 seconds of simulation time, the private controller receives visible marker IDs, pixel centroids and depth from four simulated views, along with 72 planar range beams, wheel travel, heading, acceleration and fork readings. The [simulator labels the surfaces](../caretaker/instruments.mjs#L78-L92) that the beams hit. The truck can distinguish a worker from a crate without learning to recognise either in a photo.
+
+The controller knows the dock origin and typical object sizes. Obstructions can hide a marker. The controller has no access to future kicks, user input, the patrol generator, the floor grip or simulator coordinates. A geometric planner routes around obstacles. A separate range check can stop the truck. The simulator handles contact and motion at 120 Hz and can [block a move](../caretaker/ball-game.mjs#L108-L128) using actual positions. Visitor labels and the minimap use scene coordinates.
 
 The small joint embedding network learned free flight, ground bounce and rolling from 76,000 simulated examples. It uses three successive observed 3D positions to forecast up to 30 points over three seconds. The yellow dots include geometric collision checks against the measured room and cartons. After a predicted impact, physics continues the path. The controller reconsiders speed ten times a second and uses a separate inspector forecast. It cannot anticipate a random kick before observing a change. None of these networks are Meta’s V-JEPA 2 or process raw video.
 
@@ -82,7 +90,11 @@ The Ball tab in Sensor report plots one-second 3D position errors against a phys
 
 ### Ball benchmark
 
-In 64 seeded 90-second runs, 16,624 pairs gave mean errors of 68.28 cm for JEPA with collision handling and 65.8 cm for physics alone. The truck reacted to a predicted conflict with the ball 413 times, including 153 more than a second in advance. All 64 picked up a supply carton. In 36 runs a truck both delivered a carton and shelved a fallen one within 90 seconds. Median first pickup and return times among runs reaching those events were 17.95 and 67.85 seconds. These runs recorded 18 clamp saves and 9 spills. The truck delivered 73 of 80 boxes without a spill. These measurements describe the simulator with no viewer edits.
+In 64 seeded 90-second runs without viewer edits, 16,624 paired forecasts gave mean one-second errors of **68.28 cm for JEPA with collision handling** and **65.80 cm for physics alone**. Both used the [same three sightings and estimated map](../caretaker/driver.mjs#L111-L146). The [physics forecast](../caretaker/flight.mjs#L35-L88) had an advantage because it reused the [simulator’s motion equations](../caretaker/arena.mjs#L38-L61) at nominal grip. Both methods used explicit collision physics.
+
+The [evaluator](evaluate-ball.mjs#L27-L30) counted 413 changes to a ball-related response. In 153 of those cases, the predicted conflict was more than a second away. All 64 runs included a supply pickup. In 36 runs the truck both delivered a carton and shelved a fallen one within 90 seconds. Median first pickup and return times among runs reaching those events were 17.95 and 67.85 seconds. These runs recorded 18 clamp saves and 9 spills. The truck delivered 73 of 80 boxes without a spill.
+
+The 2.48 cm gap tells us which forecast was closer on average while **one controller** drove. It cannot tell us which controller would drop fewer boxes. The [proposed driving comparison](../docs/warehouse-twin/GOALS.md#comparison-rules) would let each controller drive a complete trip under matched conditions.
 
 ## Tracking an inspector in route trials
 

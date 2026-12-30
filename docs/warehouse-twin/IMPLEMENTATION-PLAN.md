@@ -4,7 +4,9 @@
 
 [Project brief](PROJECT.md) · [Goals and tests](GOALS.md) · [Repository](#one-repository) · [Milestones](#milestones) · [Interfaces](#runtime-contracts) · [Physics](#physical-world) · [Sensors](#sensor-profiles) · [Control](#driving-loop) · [Training](#offline-training) · [Evaluation](#experiment-runner) · [Compute](#compute-budget) · [Viewer boundary](#viewer-boundary)
 
-**Planning only · 29 December 2026.** The existing paths and historical measurements are identified explicitly. All new paths, commands, messages, test values and budgets below are proposals. Nothing in this plan requires a live site change, physical robot, purchased infrastructure or training a video foundation model.
+**Available today** · The [local setup](../../README.md#run-locally) runs Pollen’s JavaScript simulation. The [model evaluations](../../forklift/README.md#evaluate-the-shipped-models) use the five checked-in predictors. See [how the lab works](../architecture.md#current-lab-and-future-digital-twin) for the current boundary between the server and browser.
+
+**Future work · 29 December 2026** · The `robotics/` directory, its commands, message formats, test limits and compute budgets are proposals. The plan requires no live site change, physical robot, infrastructure purchase or training of a video foundation model.
 
 ## One repository
 

@@ -2,6 +2,8 @@
 
 Pip has one greenhouse. A hundred people can watch a single repair there. The [forklift lab](https://pollen.design-bakery.com/forklift) gives each visitor a separate place to throw a ball or block an aisle.
 
+[Shared repair](#follow-a-repair) · [Warehouse views today](#three-views-of-the-warehouse) · [Current lab and future digital twin](#current-lab-and-future-digital-twin) · [Local setup](#local-integrations-and-data) · [HTTP reference](#http-reference)
+
 ## Follow a repair
 
 1. **Give Pip a problem.** In the [shared lab](https://pollen.design-bakery.com/), a visitor supplies a challenge and a proposed fix. [Admission](../caretaker/admission.mjs) reserves the lab during review, drawing and execution. Hosted review allows six attempts across the lab in a rolling minute and closes to new submissions if moderation is unavailable.
@@ -16,13 +18,27 @@ The notebook holds up to 32 problem notes plus a stock note. This is an exact lo
 
 | View | Who computes it? | What changes? |
 | --- | --- | --- |
-| [Greenhouse warehouse](https://pollen.design-bakery.com/) | The server controls shared deliveries. Browsers render the action. | The blue room showcases difficult trials. The yellow truck moves Pip’s supply order. |
+| [Greenhouse warehouse](https://pollen.design-bakery.com/) | The [server](../caretaker/world.mjs#L288-L300) controls shared deliveries. Browsers [replay the motion](../caretaker/match.mjs#L151-L169) from the shared clock. | The blue room showcases difficult trials. The yellow truck moves Pip’s supply order. |
 | [All rooms](https://pollen.design-bakery.com/forklift#trials) | The server caches ten route trials per bay. The browser can rerun them locally. | Four replays share one layout. Editing a box makes a private copy. |
 | [Sensor run](https://pollen.design-bakery.com/forklift) | The browser runs sensors, models, controller and physics. | Kicks, spills, returned boxes and edits stay with the visitor. |
 
 The [shared layout clock](../caretaker/warehouse-clock.mjs) changes the warehouse every five minutes, deferring changes during dispatch or delivery. [Route trials](../caretaker/trials.mjs) check turning, clearance, pickup, drop and parking. If a batch fails, the planner can try two more at reduced speed. Passing routes are ordered by elapsed time, then clearance. The controller verifies the winner and can reject a stale selection.
 
 In the private run, predicted headroom helps the truck choose a lift. For example, a 107 cm carton in a 122 cm opening has 15 cm to spare. Lifting 8 cm leaves 7 cm. **Sensor report → Shelf fit** separates the model estimate from that physical check. The [forklift guide](../forklift/README.md) describes all five models and the separate rules for QR scans, routing and impact sounds.
+
+## Current lab and future digital twin
+
+Suppose the truck stops just short of a worker. Did the driver spot the worker, or did the simulator prevent the truck from moving closer? Today both can happen. The [proposed warehouse digital twin](warehouse-twin/PROJECT.md) would record the driver’s request, the independent stop decision and the physical result separately.
+
+| Question | Current Pollen | Future goal |
+| --- | --- | --- |
+| What moves the truck? | JavaScript advances the shared delivery on the server. The [private lab](../caretaker/fork-view.js#L331-L340) steps its own game in the browser. | One server-side 3D physics engine would advance the shared warehouse, even with no viewers. The existing Three.js viewer would display its events. |
+| What can the driver see? | [Shared deliveries](../caretaker/match.mjs#L71-L85) use overhead markers and room geometry. The [private instruments](../caretaker/instruments.mjs#L17-L92) supply visible tag identities, ranges, surface categories and vehicle readings. | A separate controller would combine delayed camera images, LiDAR, proximity, wheel, inertial and load readings. It would have no access to hidden positions or scheduled events. |
+| Who chooses a move? | Five focused predictors support geometric planning and rules. The [alignment model](../caretaker/forecaster.mjs#L6-L48) already helps rank 125 commands. The ball model forecasts motion from observations. | An action-conditioned model would predict how steering, braking or lifting changes the next observations. A planner would compare commands and reconsider after each move. |
+| What stops it? | [Driver checks](../caretaker/driver.mjs#L171-L202) can request a stop. The [private simulator](../caretaker/ball-game.mjs#L108-L128) can also block movement using actual positions. | An [independent guard](warehouse-twin/IMPLEMENTATION-PLAN.md#independent-guard) would brake on sensor evidence, blind spots or lost feedback. The world would keep moving as the truck decelerates. |
+| What counts as evidence? | The [existing evaluations](../forklift/README.md#evaluate-the-shipped-models) measure the shipped models and specific simulated trips. | [Offline training](warehouse-twin/IMPLEMENTATION-PLAN.md#offline-training) and [matched driving tests](warehouse-twin/GOALS.md#comparison-rules) would compare complete orders, near misses, dropped loads and time lost waiting. |
+
+The proposed [first aisle](warehouse-twin/PROJECT.md#the-first-working-aisle) starts with published dimensions and explicit assumptions. Calibration would require measurements from a physical site and truck. No real forklift has been controlled, validated or certified through this work.
 
 ## Local integrations and data
 

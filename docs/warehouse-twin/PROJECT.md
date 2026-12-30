@@ -1,8 +1,10 @@
 # Pollen warehouse forklift digital twin
 
+**Today** · The [forklift lab](../../forklift/README.md) runs shared deliveries and private browser experiments. Five small predictors help a geometric planner and rule-based driver. The [architecture guide](../architecture.md#current-lab-and-future-digital-twin) shows where the current simulator steps in.
+
 A loaded forklift approaches a blind crossing. A carton slides out from behind a rack. Someone runs after it. The truck has a fraction of a second to decide whether to brake, steer or hold its course. What could it see in time? What happened to the load? When was it reasonable to move again?
 
-**Pollen will run that encounter in one shared 3D warehouse.** The warehouse owns the physics. The forklift is a separate program that must work from its instruments. A recorder can see the whole scene and explain the outcome. The existing audience prototype is finished. The engineering work is in the simulation, training and tests.
+**Future goal** · Run that encounter in one shared 3D warehouse on the server. The warehouse would own the physics. A separate forklift controller would compare possible actions using its instruments, with an independent guard able to stop the truck. A recorder would see the whole scene and explain the outcome. The existing viewer is complete. The work ahead is in the simulation, training and tests.
 
 **Planning edition · 29 December 2026.** No new system has been implemented or measured. Read [Goals and acceptance tests](GOALS.md) for what counts as success and [Implementation plan](IMPLEMENTATION-PLAN.md) for the repository, interfaces, training and order of work.
 
@@ -49,7 +51,7 @@ The baseline is [Pollen](../../README.md) at commit `50c9103ef605b882bc31cca2d79
 
 In [64 simulated runs](../../forklift/evaluate-ball.mjs), physics missed the ball by **65.80 cm** on average at one second. Learned motion with collision handling missed by **68.28 cm** on the same 16,624 visible pairs. Both started with the same three observations and measured map. The analytic forecast reused the simulator’s motion equations at nominal grip. The learned forecast also used explicit collision physics. Neither was given the next kick. See [forecast branches](../../caretaker/flight.mjs), [motion laws](../../caretaker/arena.mjs) and [pairing and exclusions](../../caretaker/driver.mjs#L111-L146).
 
-That 2.48 cm advantage measures endpoint error under one driving policy. It cannot answer which truck would lose fewer loads. In the [separate 180-trip crossing test](../../forklift/evaluate-worker.mjs#L22-L41), 94 trips included a stop. The [simulated inspector could step away](../../caretaker/crossing.mjs#L61-L67). The new evaluation measures danger, cargo and delay together, including the cases where the view goes dark.
+That 2.48 cm advantage measures endpoint error under one driving policy. It cannot answer which truck would lose fewer loads. In the [separate 180-trip crossing test](../../forklift/evaluate-worker.mjs#L22-L41), 94 trips included a stop. The [simulated inspector could step away](../../caretaker/crossing.mjs#L61-L67). The [proposed evaluation](GOALS.md#comparison-rules) would measure near misses, cargo loss and delays together, including cases where the view goes dark.
 
 The [evaluation commands](../../forklift/README.md#evaluate-the-shipped-models) reproduce the standard scores. A separate timing calculation on those 180 trips found 541 seconds of added travel time. To reconstruct it, record the first 0.1 s tick when `liftPose(lift, k/10)` reaches `ready` for each selected route. Compare that with the first tick when `liftPose(lift, p.time)` reaches `ready` under the crossing controller. Sum the differences across trips. The evaluator’s waiting counter alone excludes time lost while moving slowly.
 
