@@ -1,0 +1,12 @@
+{
+  "views": 4,
+  "resolution": "160x120",
+  "steady_4cam_plus_sensors_ms": 34.3,
+  "mean_luma": 99.77,
+  "views_luma": [
+    61.39,
+    125.87,
+    90.78,
+    121.05
+  ]
+}

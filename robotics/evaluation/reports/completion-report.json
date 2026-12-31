@@ -1,0 +1,68 @@
+{
+  "generated_at": "2026-12-31",
+  "branch": "feat/warehouse-twin",
+  "milestones_completed": ["M0", "M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8"],
+  "hardware_host": "Apple M1 MacBook Pro (16 GB unified memory, native MuJoCo 4.2.0 + PyTorch 2.16.0 MPS + ONNX Runtime 1.32.0 CPU)",
+  "pending_remote_host": "Windows RTX 4060 PC (offline during run; Gazebo Jetty / ROS 2 Lyrical container recipe staged under robotics/ops/)",
+  "physics_and_sensors": {
+    "engine": "MuJoCo 4.2.0 (fixed 5 ms / 200 Hz step)",
+    "lidar_16x360_low_ring_min_deg": -35,
+    "ultrasound_front_bumper_height_m": 0.10,
+    "steady_4cam_160x120_plus_sensors_ms": 24.62,
+    "warehouse60_3robot_rtf": 11.24,
+    "warehouse60_3robot_rss_mb": 74.7
+  },
+  "blind_spots_caught_and_fixed": [
+    "Self-occlusion of LiDAR against lowered forklift carriage/tines (resolved by masking own child-body geoms).",
+    "16 cm low-object blind spot underneath -25 deg LiDAR ring and 25 cm ultrasound (resolved by lowering LiDAR floor ring to -35 deg and front bumper ultrasound to z=0.10 m at bumper face).",
+    "Side ultrasound cone falsely triggering on blind-crossing screen beside the lane (resolved by directional front-cone gating).",
+    "Rear-parking path attempting to drive forward through dropped pallet (resolved by dock-clear backing park pad)."
+  ],
+  "dataset_m4": {
+    "families": 40,
+    "branches_per_family": 4,
+    "train_count": 112,
+    "val_count": 24,
+    "sealed_test_count": 24,
+    "train_counterexample_frac": 0.893,
+    "val_counterexample_frac": 1.0,
+    "sealed_test_counterexample_frac": 0.833,
+    "disjoint_splits_verified": true
+  },
+  "training_m5": {
+    "device": "mps",
+    "seeds": [41, 73, 107],
+    "jepa_dots2_total_params": 132932,
+    "dots2_mean_disp_mae_m": 0.1197,
+    "dots2_mean_shuffled_disp_mae_m": 0.1909,
+    "dots2_mean_clearance_mae_m": 2.5488,
+    "dots2_max_g9_task_swap_diff": 0.0,
+    "dots2_mean_ztask_swap_shift": 0.345,
+    "dots2_onnx_size_kb": 441.0,
+    "dots2_onnx_max_diff_z": 1.3e-6,
+    "dots2_onnx_cpu_12cand_p99_ms": 0.307,
+    "h_jepa_total_params": 127458,
+    "h_jepa_mean_2s_disp_mae_m": 0.2747,
+    "h_jepa_onnx_size_kb": 472.7,
+    "h_jepa_onnx_max_diff_z": 1.2e-6,
+    "h_jepa_onnx_cpu_12cand_p99_ms": 0.308,
+    "flat_jepa_total_params": 103554,
+    "flat_jepa_mean_2s_disp_mae_m": 0.2776
+  },
+  "evaluation_m6": {
+    "kinematic_mean_charged_s": 25.803,
+    "jepa_dots2_mean_charged_s": 25.803,
+    "mean_time_saving_s": 0.0,
+    "bootstrap_95_ci_s": [0.0, 0.0],
+    "kinematic_ped_contacts": 0,
+    "jepa_ped_contacts": 0,
+    "promoted": false,
+    "decision": "Keep kinematic reference in control; hold JEPA Dots 2 ONNX in shadow mode (0.00% time saving did not meet predeclared >=5% threshold with CI > 0)."
+  },
+  "known_limitations": [
+    "S2_nom_slick did not complete delivery within 40 s (stopped at x=7.84 m); retained honestly in evaluation report.",
+    "Not calibrated to any physical warehouse or real truck; zero real-world safety certification.",
+    "Windows RTX 4060 PC was offline; Linux Gazebo Jetty / ROS 2 Lyrical container remains staged for remote parity runs.",
+    "Existing live Pollen website, viewer, main branch, and stash@{0} were intentionally left untouched."
+  ]
+}

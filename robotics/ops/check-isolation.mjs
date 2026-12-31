@@ -69,6 +69,9 @@ const forbiddenImportPatterns = [
   /robotics\/sim\//,
   /robotics\/evaluation\//,
   /robotics\/training\//,
+  /robotics\.sim\b/,
+  /robotics\.evaluation\b/,
+  /robotics\.training\b/,
   /(?:\.\.\/)+sim\//,
   /(?:\.\.\/)+evaluation\//,
   /(?:\.\.\/)+training\//

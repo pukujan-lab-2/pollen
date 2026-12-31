@@ -1,0 +1,8 @@
+{
+  "mode": "warehouse60_3robots_concurrent",
+  "sim_s": 1.0,
+  "wall_s": 0.09,
+  "rtf": 11.11,
+  "rss_mb": 67.5,
+  "x1_stopped_safely": true
+}

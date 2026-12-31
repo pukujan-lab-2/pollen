@@ -6,7 +6,7 @@ A loaded forklift approaches a blind crossing. A carton slides out from behind a
 
 **Future goal** · Run that encounter in one shared 3D warehouse on the server. The warehouse would own the physics. A separate forklift controller would compare possible actions using its instruments, with an independent guard able to stop the truck. A recorder would see the whole scene and explain the outcome. The existing viewer is complete. The work ahead is in the simulation, training and tests.
 
-**Planning edition · 31 December 2026 (Milestone M0 built locally).** Milestone M0 contracts, isolation checks, golden fixtures, and stub guard are implemented under `robotics/` on the local branch `feat/warehouse-twin`. Simulation (M1+), training, and public integration have not been run or measured yet. Read [Goals and acceptance tests](GOALS.md) for what counts as success and [Implementation plan](IMPLEMENTATION-PLAN.md) for the repository, interfaces, training and order of work.
+**Status · 31 December 2026 (Milestones M0–M8 built & verified locally on `feat/warehouse-twin`).** The complete isolated digital twin runtime (MuJoCo 4.2.0 physics, dynamic floor hazards, 16-layer LiDAR + 4-camera rig, independent guard, sensor-only planners, M4 counterfactual dataset, 3-seed JEPA Dots 2 / H-JEPA / Flat training on Apple M1 MPS, ONNX exports, M6 sealed comparison, M7 multi-robot hall, and M8 observer bridge) passes all automated checks locally. See [COMPLETION-REPORT.md](../../robotics/evaluation/reports/COMPLETION-REPORT.md). The Windows RTX 4060 Gazebo container recipe remains staged for remote parity runs when that machine is online.
 
 ## The first working aisle
 

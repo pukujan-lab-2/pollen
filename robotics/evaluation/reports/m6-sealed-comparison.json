@@ -1,0 +1,449 @@
+{
+  "rows": [
+    {
+      "case": "S1_nom_dry",
+      "kinematic": {
+        "case_name": "S1_nom_dry",
+        "seed": 501,
+        "policy_name": "kinematic",
+        "completed": true,
+        "delivered": true,
+        "elapsed_sim_s": 18.505,
+        "charged_time_s": 18.505,
+        "wall_s": 1.468,
+        "rtf": 12.6,
+        "stops": 0,
+        "guard_vetoes": 0,
+        "ped_contacts": 0,
+        "near_miss_ticks": 0,
+        "min_ped_sep_m": null,
+        "planner_p50_ms": 0.024,
+        "planner_p99_ms": 0.035,
+        "guard_p99_ms": 0.257,
+        "final_pose": [
+          17.778189129712008,
+          -8.287505557185759e-08,
+          -6.0265762870287175e-09
+        ],
+        "decisions_digest": "40f319bda8f592434a176451edb652a59ce80f0248a43572b1cb9e3909ff4b7e"
+      },
+      "jepa_dots2_onnx": {
+        "case_name": "S1_nom_dry",
+        "seed": 501,
+        "policy_name": "jepa_dots2_onnx",
+        "completed": true,
+        "delivered": true,
+        "elapsed_sim_s": 18.505,
+        "charged_time_s": 18.505,
+        "wall_s": 1.532,
+        "rtf": 12.08,
+        "stops": 0,
+        "guard_vetoes": 0,
+        "ped_contacts": 0,
+        "near_miss_ticks": 0,
+        "min_ped_sep_m": null,
+        "planner_p50_ms": 0.367,
+        "planner_p99_ms": 0.436,
+        "guard_p99_ms": 0.266,
+        "final_pose": [
+          17.778189129712008,
+          -8.287505557185759e-08,
+          -6.0265762870287175e-09
+        ],
+        "decisions_digest": "4c5f3a3bf807931e9f6cd4edc5b3ae42525585a9827a61433f3964eabf1d91c7"
+      },
+      "time_saving_s": 0.0
+    },
+    {
+      "case": "S2_nom_slick",
+      "kinematic": {
+        "case_name": "S2_nom_slick",
+        "seed": 502,
+        "policy_name": "kinematic",
+        "completed": false,
+        "delivered": false,
+        "elapsed_sim_s": 40.0,
+        "charged_time_s": 40.0,
+        "wall_s": 3.284,
+        "rtf": 12.18,
+        "stops": 1,
+        "guard_vetoes": 0,
+        "ped_contacts": 0,
+        "near_miss_ticks": 0,
+        "min_ped_sep_m": null,
+        "planner_p50_ms": 0.025,
+        "planner_p99_ms": 0.038,
+        "guard_p99_ms": 0.257,
+        "final_pose": [
+          7.837096005689686,
+          -5.07528460772181e-08,
+          -5.4692637591170974e-08
+        ],
+        "decisions_digest": "f631b037e5deec067799875f8bf2ec4bee5540cc43d88325ec8291c698c0a0d4"
+      },
+      "jepa_dots2_onnx": {
+        "case_name": "S2_nom_slick",
+        "seed": 502,
+        "policy_name": "jepa_dots2_onnx",
+        "completed": false,
+        "delivered": false,
+        "elapsed_sim_s": 40.0,
+        "charged_time_s": 40.0,
+        "wall_s": 3.418,
+        "rtf": 11.7,
+        "stops": 1,
+        "guard_vetoes": 0,
+        "ped_contacts": 0,
+        "near_miss_ticks": 0,
+        "min_ped_sep_m": null,
+        "planner_p50_ms": 0.377,
+        "planner_p99_ms": 0.439,
+        "guard_p99_ms": 0.254,
+        "final_pose": [
+          7.837096005689686,
+          -5.07528460772181e-08,
+          -5.4692637591170974e-08
+        ],
+        "decisions_digest": "7c0e4735d6d1dd82512c5487988f10ef7d1b990fcfb49458c2318fea1b74ea6e"
+      },
+      "time_saving_s": 0.0
+    },
+    {
+      "case": "S3_nom_dim",
+      "kinematic": {
+        "case_name": "S3_nom_dim",
+        "seed": 503,
+        "policy_name": "kinematic",
+        "completed": true,
+        "delivered": true,
+        "elapsed_sim_s": 18.505,
+        "charged_time_s": 18.505,
+        "wall_s": 1.58,
+        "rtf": 11.71,
+        "stops": 0,
+        "guard_vetoes": 0,
+        "ped_contacts": 0,
+        "near_miss_ticks": 0,
+        "min_ped_sep_m": null,
+        "planner_p50_ms": 0.03,
+        "planner_p99_ms": 0.048,
+        "guard_p99_ms": 0.517,
+        "final_pose": [
+          17.778189129712008,
+          -8.287505557185759e-08,
+          -6.0265762870287175e-09
+        ],
+        "decisions_digest": "40f319bda8f592434a176451edb652a59ce80f0248a43572b1cb9e3909ff4b7e"
+      },
+      "jepa_dots2_onnx": {
+        "case_name": "S3_nom_dim",
+        "seed": 503,
+        "policy_name": "jepa_dots2_onnx",
+        "completed": true,
+        "delivered": true,
+        "elapsed_sim_s": 18.505,
+        "charged_time_s": 18.505,
+        "wall_s": 1.529,
+        "rtf": 12.1,
+        "stops": 0,
+        "guard_vetoes": 0,
+        "ped_contacts": 0,
+        "near_miss_ticks": 0,
+        "min_ped_sep_m": null,
+        "planner_p50_ms": 0.362,
+        "planner_p99_ms": 0.431,
+        "guard_p99_ms": 0.262,
+        "final_pose": [
+          17.778189129712008,
+          -8.287505557185759e-08,
+          -6.0265762870287175e-09
+        ],
+        "decisions_digest": "4c5f3a3bf807931e9f6cd4edc5b3ae42525585a9827a61433f3964eabf1d91c7"
+      },
+      "time_saving_s": 0.0
+    },
+    {
+      "case": "S4_ped_adult",
+      "kinematic": {
+        "case_name": "S4_ped_adult",
+        "seed": 504,
+        "policy_name": "kinematic",
+        "completed": true,
+        "delivered": true,
+        "elapsed_sim_s": 29.905,
+        "charged_time_s": 29.905,
+        "wall_s": 2.611,
+        "rtf": 11.45,
+        "stops": 1,
+        "guard_vetoes": 0,
+        "ped_contacts": 0,
+        "near_miss_ticks": 0,
+        "min_ped_sep_m": 2.006,
+        "planner_p50_ms": 0.022,
+        "planner_p99_ms": 0.036,
+        "guard_p99_ms": 0.252,
+        "final_pose": [
+          17.77818912971199,
+          -8.287512167792054e-08,
+          -6.026545635712316e-09
+        ],
+        "decisions_digest": "148ecc302dc485c2e2f4b765e4ec3e8a4e7d4040bc2c6f7bfddc04a8427a6945"
+      },
+      "jepa_dots2_onnx": {
+        "case_name": "S4_ped_adult",
+        "seed": 504,
+        "policy_name": "jepa_dots2_onnx",
+        "completed": true,
+        "delivered": true,
+        "elapsed_sim_s": 29.905,
+        "charged_time_s": 29.905,
+        "wall_s": 2.666,
+        "rtf": 11.22,
+        "stops": 1,
+        "guard_vetoes": 0,
+        "ped_contacts": 0,
+        "near_miss_ticks": 0,
+        "min_ped_sep_m": 2.006,
+        "planner_p50_ms": 0.341,
+        "planner_p99_ms": 0.428,
+        "guard_p99_ms": 0.249,
+        "final_pose": [
+          17.77818912971199,
+          -8.287512167792054e-08,
+          -6.026545635712316e-09
+        ],
+        "decisions_digest": "b24ad84f25c98009abeefc29b7e05a1c2ca252d5ccfa5b4be40013f017c9f525"
+      },
+      "time_saving_s": 0.0
+    },
+    {
+      "case": "S5_ped_runner",
+      "kinematic": {
+        "case_name": "S5_ped_runner",
+        "seed": 505,
+        "policy_name": "kinematic",
+        "completed": true,
+        "delivered": true,
+        "elapsed_sim_s": 29.905,
+        "charged_time_s": 29.905,
+        "wall_s": 2.695,
+        "rtf": 11.1,
+        "stops": 1,
+        "guard_vetoes": 0,
+        "ped_contacts": 0,
+        "near_miss_ticks": 0,
+        "min_ped_sep_m": 2.006,
+        "planner_p50_ms": 0.023,
+        "planner_p99_ms": 0.034,
+        "guard_p99_ms": 0.307,
+        "final_pose": [
+          17.77818912971199,
+          -8.287512167792054e-08,
+          -6.026545635712316e-09
+        ],
+        "decisions_digest": "6e61e7d0935277a9ed7548fd0cce83d1d1f231f9a8bb81dbac41449e0ed3b569"
+      },
+      "jepa_dots2_onnx": {
+        "case_name": "S5_ped_runner",
+        "seed": 505,
+        "policy_name": "jepa_dots2_onnx",
+        "completed": true,
+        "delivered": true,
+        "elapsed_sim_s": 29.905,
+        "charged_time_s": 29.905,
+        "wall_s": 2.667,
+        "rtf": 11.21,
+        "stops": 1,
+        "guard_vetoes": 0,
+        "ped_contacts": 0,
+        "near_miss_ticks": 0,
+        "min_ped_sep_m": 2.006,
+        "planner_p50_ms": 0.34,
+        "planner_p99_ms": 0.434,
+        "guard_p99_ms": 0.251,
+        "final_pose": [
+          17.77818912971199,
+          -8.287512167792054e-08,
+          -6.026545635712316e-09
+        ],
+        "decisions_digest": "219e9a4aab8151461db877c1d91cc679509ad3d0f36b399ccb8a501fc7d18414"
+      },
+      "time_saving_s": 0.0
+    },
+    {
+      "case": "S6_ped_child",
+      "kinematic": {
+        "case_name": "S6_ped_child",
+        "seed": 506,
+        "policy_name": "kinematic",
+        "completed": true,
+        "delivered": true,
+        "elapsed_sim_s": 29.605,
+        "charged_time_s": 29.605,
+        "wall_s": 2.567,
+        "rtf": 11.53,
+        "stops": 1,
+        "guard_vetoes": 0,
+        "ped_contacts": 0,
+        "near_miss_ticks": 0,
+        "min_ped_sep_m": 2.066,
+        "planner_p50_ms": 0.022,
+        "planner_p99_ms": 0.033,
+        "guard_p99_ms": 0.252,
+        "final_pose": [
+          17.778189129711972,
+          -8.28751025382036e-08,
+          -6.026553242146445e-09
+        ],
+        "decisions_digest": "2a7b763b7608f876202dfa643e9055a1d4f73a1af51f9c83786f8dbeac3a4aec"
+      },
+      "jepa_dots2_onnx": {
+        "case_name": "S6_ped_child",
+        "seed": 506,
+        "policy_name": "jepa_dots2_onnx",
+        "completed": true,
+        "delivered": true,
+        "elapsed_sim_s": 29.605,
+        "charged_time_s": 29.605,
+        "wall_s": 2.814,
+        "rtf": 10.52,
+        "stops": 1,
+        "guard_vetoes": 0,
+        "ped_contacts": 0,
+        "near_miss_ticks": 0,
+        "min_ped_sep_m": 2.066,
+        "planner_p50_ms": 0.346,
+        "planner_p99_ms": 0.79,
+        "guard_p99_ms": 0.503,
+        "final_pose": [
+          17.778189129711972,
+          -8.28751025382036e-08,
+          -6.026553242146445e-09
+        ],
+        "decisions_digest": "4986001ce6fe0bcc391699eb823e8661229cf3bad2cc2c74fad73c6e557db053"
+      },
+      "time_saving_s": 0.0
+    },
+    {
+      "case": "S7_low_box",
+      "kinematic": {
+        "case_name": "S7_low_box",
+        "seed": 507,
+        "policy_name": "kinematic",
+        "completed": false,
+        "delivered": false,
+        "elapsed_sim_s": 25.0,
+        "charged_time_s": 25.0,
+        "wall_s": 2.928,
+        "rtf": 8.54,
+        "stops": 1,
+        "guard_vetoes": 0,
+        "ped_contacts": 0,
+        "near_miss_ticks": 0,
+        "min_ped_sep_m": null,
+        "planner_p50_ms": 0.022,
+        "planner_p99_ms": 0.105,
+        "guard_p99_ms": 0.999,
+        "final_pose": [
+          7.342529841810141,
+          -2.2552130761359384e-08,
+          1.9078905525855197e-08
+        ],
+        "decisions_digest": "86c334592c987be3ab71737b2ae7d9333fff290ab696d1ecce4d36b3f80a62da"
+      },
+      "jepa_dots2_onnx": {
+        "case_name": "S7_low_box",
+        "seed": 507,
+        "policy_name": "jepa_dots2_onnx",
+        "completed": false,
+        "delivered": false,
+        "elapsed_sim_s": 25.0,
+        "charged_time_s": 25.0,
+        "wall_s": 2.882,
+        "rtf": 8.67,
+        "stops": 1,
+        "guard_vetoes": 0,
+        "ped_contacts": 0,
+        "near_miss_ticks": 0,
+        "min_ped_sep_m": null,
+        "planner_p50_ms": 0.021,
+        "planner_p99_ms": 1.039,
+        "guard_p99_ms": 1.117,
+        "final_pose": [
+          7.342529841810141,
+          -2.2552130761359384e-08,
+          1.9078905525855197e-08
+        ],
+        "decisions_digest": "881195ef930886388359fd68201ad45bef4f7c4abc5ef04fa3b9cc3a6e34b5a8"
+      },
+      "time_saving_s": 0.0
+    },
+    {
+      "case": "S8_blocked",
+      "kinematic": {
+        "case_name": "S8_blocked",
+        "seed": 508,
+        "policy_name": "kinematic",
+        "completed": false,
+        "delivered": false,
+        "elapsed_sim_s": 15.0,
+        "charged_time_s": 15.0,
+        "wall_s": 1.615,
+        "rtf": 9.29,
+        "stops": 0,
+        "guard_vetoes": 0,
+        "ped_contacts": 0,
+        "near_miss_ticks": 0,
+        "min_ped_sep_m": null,
+        "planner_p50_ms": 0.02,
+        "planner_p99_ms": 0.13,
+        "guard_p99_ms": 0.915,
+        "final_pose": [
+          2.0,
+          0.0,
+          0.0
+        ],
+        "decisions_digest": "65b47440afa82289132b7e8e80f5b35c609b073df090d86e79fde61954e0b0f0"
+      },
+      "jepa_dots2_onnx": {
+        "case_name": "S8_blocked",
+        "seed": 508,
+        "policy_name": "jepa_dots2_onnx",
+        "completed": false,
+        "delivered": false,
+        "elapsed_sim_s": 15.0,
+        "charged_time_s": 15.0,
+        "wall_s": 1.371,
+        "rtf": 10.94,
+        "stops": 0,
+        "guard_vetoes": 0,
+        "ped_contacts": 0,
+        "near_miss_ticks": 0,
+        "min_ped_sep_m": null,
+        "planner_p50_ms": 0.017,
+        "planner_p99_ms": 0.056,
+        "guard_p99_ms": 0.731,
+        "final_pose": [
+          2.0,
+          0.0,
+          0.0
+        ],
+        "decisions_digest": "65b47440afa82289132b7e8e80f5b35c609b073df090d86e79fde61954e0b0f0"
+      },
+      "time_saving_s": 0.0
+    }
+  ],
+  "summary": {
+    "kinematic_mean_charged_s": 25.803,
+    "jepa_mean_charged_s": 25.803,
+    "mean_time_saving_s": 0.0,
+    "bootstrap_95_ci_s": [
+      0.0,
+      0.0
+    ],
+    "kinematic_ped_contacts": 0,
+    "jepa_ped_contacts": 0,
+    "promoted": false,
+    "decision": "Inconclusive/held in shadow mode: mean time saving 0.00% (95% CI [0.00s, 0.00s]) did not beat predeclared 5% threshold with CI > 0. Keep kinematic reference in control."
+  }
+}

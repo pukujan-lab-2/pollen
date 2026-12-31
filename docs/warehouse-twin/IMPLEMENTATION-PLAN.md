@@ -6,7 +6,7 @@
 
 **Available today** · The [local setup](../../README.md#run-locally) runs Pollen’s JavaScript simulation. The [model evaluations](../../forklift/README.md#evaluate-the-shipped-models) use the five checked-in predictors. See [how the lab works](../architecture.md#current-lab-and-future-digital-twin) for the current boundary between the server and browser.
 
-**Future work · 31 December 2026 (Milestone M0 built locally)** · Milestone M0 contracts, schema validation, isolation checks, golden fixtures, stub guard, and RTX 4060 simulator container setup are implemented under `robotics/` on the local branch `feat/warehouse-twin`. Simulation (M1+), training, and public integration have not been run or measured yet. The plan requires no live site change, physical robot, infrastructure purchase or training of a video foundation model.
+**Status · 31 December 2026 (Milestones M0–M8 built & verified locally).** All local milestones (contracts, MuJoCo 4.2.0 physics & spreading floor hazards, 16-layer LiDAR + 4-cam rig, independent guard, sensor-only planners, M4 counterfactual dataset, 3-seed JEPA Dots 2 / H-JEPA / Flat MPS training + ONNX export, M6 sealed comparison, M7 multi-robot hall, and M8 observer bridge) pass locally on `feat/warehouse-twin`. See [COMPLETION-REPORT.md](../../robotics/evaluation/reports/COMPLETION-REPORT.md). Nothing modifies the live site, physical robot, or public branch.
 
 ## One repository
 

@@ -6,7 +6,7 @@
 
 **Measured today** · The existing lab reports [ball forecast errors](../../forklift/README.md#ball-benchmark) and [alignment and crossing results](../../forklift/README.md#alignment-and-crossing-benchmarks). Those tests cover the current JavaScript simulation.
 
-**Future goals · 31 December 2026 (Milestone M0 built locally)** · Milestone M0 contracts, schema validation, isolation checks, golden fixtures, and stub guard are built and tested locally. Simulation (M1+), training, and public integration gates have not been run. Numerical limits below are starting engineering targets for repeatable synthetic tests. They carry no authority for a real truck. Freeze the version of each limit before a scored run. Changing a limit creates a new evaluation version and leaves the original result visible.
+**Future goals · 31 December 2026 (M0–M8 local suite verified)** · Automated local gates for M0–M8 pass on `feat/warehouse-twin` (MuJoCo 4.2.0 + PyTorch MPS + ONNX Runtime CPU). G9 Dots 2 separation measured `0.0` max `z_dyn` shift; M6 kept the kinematic reference in control (Dots 2 held in shadow mode at `0.00%` time saving vs `>= 5%` threshold); `S2_nom_slick` remains an honestly logged non-completion. Numerical limits carry no authority for a real truck.
 
 ## What must work
 

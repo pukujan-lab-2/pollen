@@ -1,0 +1,20 @@
+[project]
+name = "pollen-robotics"
+version = "0.1.0"
+description = "Isolated physics-backed warehouse digital twin, sensor-only controllers, JEPA Dots 2 / H-JEPA training, and evaluation harness for Pollen."
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "mujoco>=4.2.0",
+    "numpy>=2.0.0",
+    "torch>=2.5.0",
+    "onnx>=1.17.0",
+    "onnxscript>=0.2.0",
+    "onnxruntime>=1.20.0",
+    "pytest>=8.0.0",
+    "psutil>=6.0.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["evaluation/tests"]
+pythonpath = [".."]
+addopts = "-q"
