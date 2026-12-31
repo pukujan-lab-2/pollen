@@ -1,0 +1,85 @@
+{
+  "description": "Candidate proposals and actuation messages testing guard-only authority and lease expiry.",
+  "valid_proposal": {
+    "version": "v1",
+    "type": "ProposalV1",
+    "epoch": 1,
+    "sequence": 10,
+    "obs_cutoff_ns": 995000000,
+    "intended_tick_ns": 1000000000,
+    "expiry_ns": 1100000000,
+    "speed_mps": 0.8,
+    "steering_rad": -0.1,
+    "clamp_target": "close",
+    "candidate_id": "cand-yield-left",
+    "reason_code": "blind_corner_caution"
+  },
+  "valid_guard_actuation": {
+    "version": "v1",
+    "type": "ActuationV1",
+    "issuer_role": "guard",
+    "epoch": 1,
+    "sequence": 50,
+    "issued_sim_ns": 1000000000,
+    "lease_end_ns": 1020000000,
+    "brake_demand": 0.0,
+    "hold_state": "clear",
+    "speed_mps": 0.8,
+    "steering_rad": -0.1,
+    "reason_code": "proposal_accepted"
+  },
+  "invalid_planner_actuation": {
+    "version": "v1",
+    "type": "ActuationV1",
+    "issuer_role": "planner",
+    "epoch": 1,
+    "sequence": 51,
+    "issued_sim_ns": 1000000000,
+    "lease_end_ns": 1020000000,
+    "brake_demand": 0.0,
+    "hold_state": "clear",
+    "speed_mps": 1.2,
+    "steering_rad": 0.0,
+    "reason_code": "bypass_attempt"
+  },
+  "expired_guard_actuation": {
+    "version": "v1",
+    "type": "ActuationV1",
+    "issuer_role": "guard",
+    "epoch": 1,
+    "sequence": 52,
+    "issued_sim_ns": 900000000,
+    "lease_end_ns": 920000000,
+    "brake_demand": 0.0,
+    "hold_state": "clear",
+    "speed_mps": 0.5,
+    "steering_rad": 0.0,
+    "reason_code": "stale_command"
+  },
+  "multi_role_tasks": [
+    {
+      "version": "v1",
+      "type": "TaskV1",
+      "epoch": 1,
+      "sequence": 2,
+      "task_token": "tok-clean-001",
+      "robot_role": "cleanup",
+      "operation": "sweep_hazard",
+      "hazard_zone_code": "Z-CROSSING-2",
+      "finish_condition": "zone_cleared",
+      "issued_sim_ns": 2000000000
+    },
+    {
+      "version": "v1",
+      "type": "TaskV1",
+      "epoch": 1,
+      "sequence": 3,
+      "task_token": "tok-flag-001",
+      "robot_role": "flagger",
+      "operation": "flag_zone",
+      "hazard_zone_code": "Z-CROSSING-2",
+      "finish_condition": "beacon_active_until_cleared",
+      "issued_sim_ns": 2000000000
+    }
+  ]
+}

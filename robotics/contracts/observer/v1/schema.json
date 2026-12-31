@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pollen.local/contracts/observer/v1/schema.json",
+  "title": "Pollen Observer Wire Contracts v1",
+  "description": "Read-only presentation feed and bounded physical disturbance requests for the existing web viewer. Raw sensor streams, truth fields, and vehicle commands are forbidden.",
+  "$defs": {
+    "Version": { "const": "v1" },
+    "NonNegativeInt": { "type": "integer", "minimum": 0 },
+    "Vec3": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "FloorHazardPatchV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["patch_id", "kind", "center_m", "radius_m", "density", "traction_penalty", "glare_factor", "lidar_scatter"],
+      "properties": {
+        "patch_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "kind": { "type": "string", "enum": ["glass_shards", "liquid_spill", "loose_debris"] },
+        "center_m": {
+          "type": "array",
+          "items": { "type": "number" },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "radius_m": { "type": "number", "exclusiveMinimum": 0 },
+        "density": { "type": "number", "minimum": 0, "maximum": 1 },
+        "traction_penalty": { "type": "number", "minimum": 0, "maximum": 1 },
+        "glare_factor": { "type": "number", "minimum": 0, "maximum": 1 },
+        "lidar_scatter": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "DecisionReasonV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["robot_id", "decision_seq", "reason_code", "summary", "guard_state"],
+      "properties": {
+        "robot_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "decision_seq": { "$ref": "#/$defs/NonNegativeInt" },
+        "reason_code": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "guard_state": { "type": "string", "enum": ["clear", "routine_yield", "latched_fault"] }
+      }
+    },
+    "ViewSnapshotV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "type", "epoch", "tick", "sim_ns", "last_event_seq", "robots", "cartons", "actors", "floor_hazards"],
+      "properties": {
+        "version": { "$ref": "#/$defs/Version" },
+        "type": { "const": "ViewSnapshotV1" },
+        "epoch": { "$ref": "#/$defs/NonNegativeInt" },
+        "tick": { "$ref": "#/$defs/NonNegativeInt" },
+        "sim_ns": { "$ref": "#/$defs/NonNegativeInt" },
+        "last_event_seq": { "$ref": "#/$defs/NonNegativeInt" },
+        "robots": { "type": "array", "items": { "type": "object" } },
+        "cartons": { "type": "array", "items": { "type": "object" } },
+        "actors": { "type": "array", "items": { "type": "object" } },
+        "floor_hazards": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/FloorHazardPatchV1" }
+        }
+      }
+    },
+    "ViewEventV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "type", "epoch", "event_seq", "sim_ns", "poses", "floor_hazard_updates"],
+      "properties": {
+        "version": { "$ref": "#/$defs/Version" },
+        "type": { "const": "ViewEventV1" },
+        "epoch": { "$ref": "#/$defs/NonNegativeInt" },
+        "event_seq": { "$ref": "#/$defs/NonNegativeInt" },
+        "sim_ns": { "$ref": "#/$defs/NonNegativeInt" },
+        "poses": { "type": "array", "items": { "type": "object" } },
+        "decision_reason": { "$ref": "#/$defs/DecisionReasonV1" },
+        "floor_hazard_updates": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/FloorHazardPatchV1" }
+        }
+      }
+    },
+    "DisturbanceRequestV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "type", "epoch", "nonce", "expiry_ns", "kind", "target_handle", "direction"],
+      "properties": {
+        "version": { "$ref": "#/$defs/Version" },
+        "type": { "const": "DisturbanceRequestV1" },
+        "epoch": { "$ref": "#/$defs/NonNegativeInt" },
+        "nonce": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "expiry_ns": { "$ref": "#/$defs/NonNegativeInt" },
+        "kind": { "type": "string", "enum": ["carton_push", "ball_flick"] },
+        "target_handle": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "direction": { "$ref": "#/$defs/Vec3" },
+        "force_n": { "type": "number", "minimum": 0, "maximum": 60 },
+        "duration_s": { "type": "number", "exclusiveMinimum": 0, "maximum": 0.25 },
+        "impulse_ns": { "type": "number", "minimum": 0, "maximum": 3.0 }
+      }
+    },
+    "DisturbanceReceiptV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "type", "epoch", "nonce", "status", "applied_tick", "reason"],
+      "properties": {
+        "version": { "$ref": "#/$defs/Version" },
+        "type": { "const": "DisturbanceReceiptV1" },
+        "epoch": { "$ref": "#/$defs/NonNegativeInt" },
+        "nonce": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "status": { "type": "string", "enum": ["accepted", "rejected", "duplicate"] },
+        "applied_tick": { "type": "integer", "minimum": -1 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 240 }
+      }
+    }
+  }
+}

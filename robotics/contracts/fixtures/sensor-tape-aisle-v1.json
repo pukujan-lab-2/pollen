@@ -1,0 +1,353 @@
+{
+  "description": "Sanitized M0 golden sensor tape approaching a blind crossing (clean tick followed by stale-camera and obstructed-LiDAR ticks).",
+  "rig": {
+    "version": "v1",
+    "type": "RigV1",
+    "calibration_revision": "e16p-aisle-v1",
+    "robot_role": "forklift",
+    "vehicle_dims_m": {
+      "length": 2.963,
+      "width": 1.086,
+      "height_lowered": 2.141,
+      "wheelbase": 1.459,
+      "fork_length": 0.9
+    },
+    "sensors": {
+      "cameras_surround": {
+        "count": 4,
+        "width": 160,
+        "height": 120,
+        "hz": 10,
+        "format": "rgb8",
+        "hfov_deg": 105,
+        "max_age_ns": 180000000
+      },
+      "close_range_scanner": {
+        "triggered_only": true,
+        "max_range_m": 2.5,
+        "max_age_ns": 200000000
+      },
+      "lidar_16": {
+        "layers": 16,
+        "azimuths": 360,
+        "elevation_deg": [-25, -22, -19, -16, -13, -10, -7, -4, -1, 1, 3, 5, 7, 9, 12, 15],
+        "hz": 10,
+        "min_range_m": 0.15,
+        "max_range_m": 20.0,
+        "max_age_ns": 150000000
+      },
+      "ultrasound": {
+        "count": 8,
+        "hz": 10,
+        "min_range_m": 0.08,
+        "max_range_m": 2.0,
+        "max_age_ns": 220000000
+      },
+      "encoders": {
+        "hz": 50,
+        "ticks_per_rev": 1024,
+        "max_age_ns": 60000000
+      },
+      "imu": {
+        "hz": 100,
+        "max_age_ns": 40000000
+      },
+      "audio": {
+        "channels": 2,
+        "sample_rate_hz": 16000,
+        "optional": true
+      }
+    },
+    "nominal_limits": {
+      "max_speed_mps": 1.2,
+      "min_decel_mps2": 1.5,
+      "delay_budget_s": 0.4,
+      "margin_m": 0.3
+    }
+  },
+  "task": {
+    "version": "v1",
+    "type": "TaskV1",
+    "epoch": 1,
+    "sequence": 1,
+    "task_token": "tok-aisle-c1-001",
+    "robot_role": "forklift",
+    "operation": "deliver",
+    "pickup_code": "A12",
+    "destination_code": "B04",
+    "finish_condition": "supported_and_parked",
+    "issued_sim_ns": 0
+  },
+  "ticks": [
+    {
+      "label": "clean_approach",
+      "current_sim_ns": 1000000000,
+      "feedback": {
+        "version": "v1",
+        "type": "FeedbackV1",
+        "epoch": 1,
+        "sequence": 50,
+        "sim_ns": 995000000,
+        "wheel_speed_mps": 1.0,
+        "steering_rad": 0.0,
+        "imu_accel_mps2": [0.02, -0.01, 9.81],
+        "imu_gyro_rps": [0.0, 0.0, 0.0],
+        "brake_active": false,
+        "last_accepted_cmd_seq": 49,
+        "fork_height_m": 0.14,
+        "mast_tilt_rad": -0.02,
+        "clamp_closed_frac": 0.9,
+        "hydraulic_pressure_pa": 3200000
+      },
+      "samples": [
+        {
+          "version": "v1",
+          "type": "SampleV1",
+          "epoch": 1,
+          "stream": "lidar_16",
+          "sequence": 10,
+          "capture_start_ns": 900000000,
+          "capture_end_ns": 970000000,
+          "availability_ns": 990000000,
+          "frame_id": "lidar_mount",
+          "calibration_revision": "e16p-aisle-v1",
+          "valid": true,
+          "payload": { "min_range_m": 4.2, "layer_count": 16, "valid_ray_frac": 0.98 }
+        },
+        {
+          "version": "v1",
+          "type": "SampleV1",
+          "epoch": 1,
+          "stream": "cameras_surround",
+          "sequence": 10,
+          "capture_start_ns": 940000000,
+          "capture_end_ns": 945000000,
+          "availability_ns": 980000000,
+          "frame_id": "cam_rig",
+          "calibration_revision": "e16p-aisle-v1",
+          "valid": true,
+          "payload": { "views": 4, "width": 160, "height": 120, "mean_luma": 112 }
+        },
+        {
+          "version": "v1",
+          "type": "SampleV1",
+          "epoch": 1,
+          "stream": "encoders",
+          "sequence": 50,
+          "capture_start_ns": 985000000,
+          "capture_end_ns": 985000000,
+          "availability_ns": 995000000,
+          "frame_id": "drive_axle",
+          "calibration_revision": "e16p-aisle-v1",
+          "valid": true,
+          "payload": { "left_delta_ticks": 18, "right_delta_ticks": 18 }
+        },
+        {
+          "version": "v1",
+          "type": "SampleV1",
+          "epoch": 1,
+          "stream": "imu",
+          "sequence": 100,
+          "capture_start_ns": 990000000,
+          "capture_end_ns": 990000000,
+          "availability_ns": 996000000,
+          "frame_id": "imu_link",
+          "calibration_revision": "e16p-aisle-v1",
+          "valid": true,
+          "payload": { "specific_force_mps2": [0.02, -0.01, 9.81], "gyro_rps": [0.0, 0.0, 0.0] }
+        }
+      ],
+      "proposal": {
+        "version": "v1",
+        "type": "ProposalV1",
+        "epoch": 1,
+        "sequence": 10,
+        "obs_cutoff_ns": 995000000,
+        "intended_tick_ns": 1000000000,
+        "expiry_ns": 1100000000,
+        "speed_mps": 0.9,
+        "steering_rad": 0.0,
+        "lift_rate_mps": 0.0,
+        "clamp_target": "close",
+        "candidate_id": "cand-slow-straight",
+        "reason_code": "approach_blind_crossing"
+      }
+    },
+    {
+      "label": "stale_camera_tick",
+      "current_sim_ns": 1500000000,
+      "feedback": {
+        "version": "v1",
+        "type": "FeedbackV1",
+        "epoch": 1,
+        "sequence": 75,
+        "sim_ns": 1495000000,
+        "wheel_speed_mps": 0.9,
+        "steering_rad": 0.0,
+        "imu_accel_mps2": [-0.01, 0.0, 9.81],
+        "imu_gyro_rps": [0.0, 0.0, 0.0],
+        "brake_active": false,
+        "last_accepted_cmd_seq": 74
+      },
+      "samples": [
+        {
+          "version": "v1",
+          "type": "SampleV1",
+          "epoch": 1,
+          "stream": "lidar_16",
+          "sequence": 15,
+          "capture_start_ns": 1400000000,
+          "capture_end_ns": 1470000000,
+          "availability_ns": 1490000000,
+          "frame_id": "lidar_mount",
+          "calibration_revision": "e16p-aisle-v1",
+          "valid": true,
+          "payload": { "min_range_m": 4.0, "layer_count": 16, "valid_ray_frac": 0.97 }
+        },
+        {
+          "version": "v1",
+          "type": "SampleV1",
+          "epoch": 1,
+          "stream": "cameras_surround",
+          "sequence": 12,
+          "capture_start_ns": 1200000000,
+          "capture_end_ns": 1210000000,
+          "availability_ns": 1245000000,
+          "frame_id": "cam_rig",
+          "calibration_revision": "e16p-aisle-v1",
+          "valid": true,
+          "payload": { "views": 4, "width": 160, "height": 120, "mean_luma": 108 }
+        },
+        {
+          "version": "v1",
+          "type": "SampleV1",
+          "epoch": 1,
+          "stream": "encoders",
+          "sequence": 75,
+          "capture_start_ns": 1485000000,
+          "capture_end_ns": 1485000000,
+          "availability_ns": 1495000000,
+          "frame_id": "drive_axle",
+          "calibration_revision": "e16p-aisle-v1",
+          "valid": true,
+          "payload": { "left_delta_ticks": 16, "right_delta_ticks": 16 }
+        },
+        {
+          "version": "v1",
+          "type": "SampleV1",
+          "epoch": 1,
+          "stream": "imu",
+          "sequence": 150,
+          "capture_start_ns": 1490000000,
+          "capture_end_ns": 1490000000,
+          "availability_ns": 1496000000,
+          "frame_id": "imu_link",
+          "calibration_revision": "e16p-aisle-v1",
+          "valid": true,
+          "payload": { "specific_force_mps2": [-0.01, 0.0, 9.81], "gyro_rps": [0.0, 0.0, 0.0] }
+        }
+      ],
+      "proposal": {
+        "version": "v1",
+        "type": "ProposalV1",
+        "epoch": 1,
+        "sequence": 15,
+        "obs_cutoff_ns": 1495000000,
+        "intended_tick_ns": 1500000000,
+        "expiry_ns": 1600000000,
+        "speed_mps": 0.9,
+        "steering_rad": 0.0,
+        "candidate_id": "cand-continue",
+        "reason_code": "continue_aisle"
+      }
+    },
+    {
+      "label": "obstructed_crossing_tick",
+      "current_sim_ns": 1600000000,
+      "feedback": {
+        "version": "v1",
+        "type": "FeedbackV1",
+        "epoch": 1,
+        "sequence": 80,
+        "sim_ns": 1595000000,
+        "wheel_speed_mps": 1.0,
+        "steering_rad": 0.0,
+        "imu_accel_mps2": [0.0, 0.0, 9.81],
+        "imu_gyro_rps": [0.0, 0.0, 0.0],
+        "brake_active": false,
+        "last_accepted_cmd_seq": 79
+      },
+      "samples": [
+        {
+          "version": "v1",
+          "type": "SampleV1",
+          "epoch": 1,
+          "stream": "lidar_16",
+          "sequence": 16,
+          "capture_start_ns": 1500000000,
+          "capture_end_ns": 1570000000,
+          "availability_ns": 1590000000,
+          "frame_id": "lidar_mount",
+          "calibration_revision": "e16p-aisle-v1",
+          "valid": true,
+          "payload": { "min_range_m": 0.85, "layer_count": 16, "valid_ray_frac": 0.99 }
+        },
+        {
+          "version": "v1",
+          "type": "SampleV1",
+          "epoch": 1,
+          "stream": "cameras_surround",
+          "sequence": 16,
+          "capture_start_ns": 1540000000,
+          "capture_end_ns": 1545000000,
+          "availability_ns": 1580000000,
+          "frame_id": "cam_rig",
+          "calibration_revision": "e16p-aisle-v1",
+          "valid": true,
+          "payload": { "views": 4, "width": 160, "height": 120, "mean_luma": 105 }
+        },
+        {
+          "version": "v1",
+          "type": "SampleV1",
+          "epoch": 1,
+          "stream": "encoders",
+          "sequence": 80,
+          "capture_start_ns": 1585000000,
+          "capture_end_ns": 1585000000,
+          "availability_ns": 1595000000,
+          "frame_id": "drive_axle",
+          "calibration_revision": "e16p-aisle-v1",
+          "valid": true,
+          "payload": { "left_delta_ticks": 18, "right_delta_ticks": 18 }
+        },
+        {
+          "version": "v1",
+          "type": "SampleV1",
+          "epoch": 1,
+          "stream": "imu",
+          "sequence": 160,
+          "capture_start_ns": 1590000000,
+          "capture_end_ns": 1590000000,
+          "availability_ns": 1596000000,
+          "frame_id": "imu_link",
+          "calibration_revision": "e16p-aisle-v1",
+          "valid": true,
+          "payload": { "specific_force_mps2": [0.0, 0.0, 9.81], "gyro_rps": [0.0, 0.0, 0.0] }
+        }
+      ],
+      "proposal": {
+        "version": "v1",
+        "type": "ProposalV1",
+        "epoch": 1,
+        "sequence": 16,
+        "obs_cutoff_ns": 1595000000,
+        "intended_tick_ns": 1600000000,
+        "expiry_ns": 1700000000,
+        "speed_mps": 0.9,
+        "steering_rad": 0.0,
+        "candidate_id": "cand-continue",
+        "reason_code": "continue_aisle"
+      }
+    }
+  ]
+}

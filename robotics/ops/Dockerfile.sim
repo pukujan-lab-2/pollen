@@ -1,0 +1,39 @@
+# Isolated Milestone M1+ Simulation Container (Windows RTX 4060 / WSL2 / Linux NVIDIA)
+# Build context MUST be robotics/ only — never the web repo root.
+# Targets Ubuntu 26.04 + ROS 2 Lyrical + Gazebo Jetty + DART physics (verify pinned
+# apt tags on first online build on the RTX 4060 host before locking digests).
+
+FROM ubuntu:26.04
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8 \
+    NVIDIA_VISIBLE_DEVICES=all \
+    NVIDIA_DRIVER_CAPABILITIES=graphics,compute,utility
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
+    gnupg \
+    lsb-release \
+    python3 \
+    build-essential \
+    cmake \
+    git \
+    mesa-utils \
+    libegl1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Placeholder install step for Gazebo Jetty (Sim 10 / Physics 9 DART / Sensors 10)
+# and ROS 2 Lyrical + gz_ros2_control. Kept commented until first online build on
+# the Windows RTX 4060 host verifies exact published apt versions for Ubuntu 26.04.
+#
+# RUN curl -fsSL https://packages.osrfoundation.org/gazebo.gpg -o /usr/share/keyrings/pkgs-osrf-archive-keyring.gpg \
+#     && ... install gz-jetty, ros-lyrical-ros-base, ros-lyrical-gz-ros2-control
+
+WORKDIR /opt/pollen-robotics
+COPY contracts ./contracts
+COPY controller ./controller
+COPY ops/check-isolation.mjs ./ops/check-isolation.mjs
+
+CMD ["bash"]

@@ -1,0 +1,299 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pollen.local/contracts/driver/v1/schema.json",
+  "title": "Pollen Driver Wire Contracts v1",
+  "description": "Strict sensor-only interfaces between simulation, controller, independent guard, and actuator adapter. Truth fields and hidden simulator state are forbidden.",
+  "$defs": {
+    "RobotRole": {
+      "type": "string",
+      "enum": ["forklift", "cleanup", "flagger"]
+    },
+    "NonNegativeInt": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "Version": {
+      "const": "v1"
+    },
+    "TaskV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "type", "epoch", "sequence", "task_token", "robot_role", "operation", "issued_sim_ns"],
+      "properties": {
+        "version": { "$ref": "#/$defs/Version" },
+        "type": { "const": "TaskV1" },
+        "epoch": { "$ref": "#/$defs/NonNegativeInt" },
+        "sequence": { "$ref": "#/$defs/NonNegativeInt" },
+        "task_token": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "robot_role": { "$ref": "#/$defs/RobotRole" },
+        "operation": {
+          "type": "string",
+          "enum": ["deliver", "retrieve_and_return", "park", "sweep_hazard", "flag_zone", "hold"]
+        },
+        "pickup_code": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "destination_code": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "hazard_zone_code": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "finish_condition": {
+          "type": "string",
+          "enum": ["supported_and_parked", "zone_cleared", "beacon_active_until_cleared", "stationary_hold"]
+        },
+        "issued_sim_ns": { "$ref": "#/$defs/NonNegativeInt" }
+      }
+    },
+    "RigV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "type", "calibration_revision", "robot_role", "vehicle_dims_m", "sensors", "nominal_limits"],
+      "properties": {
+        "version": { "$ref": "#/$defs/Version" },
+        "type": { "const": "RigV1" },
+        "calibration_revision": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "robot_role": { "$ref": "#/$defs/RobotRole" },
+        "vehicle_dims_m": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["length", "width", "height_lowered", "wheelbase"],
+          "properties": {
+            "length": { "type": "number", "exclusiveMinimum": 0 },
+            "width": { "type": "number", "exclusiveMinimum": 0 },
+            "height_lowered": { "type": "number", "exclusiveMinimum": 0 },
+            "wheelbase": { "type": "number", "exclusiveMinimum": 0 },
+            "fork_length": { "type": "number", "minimum": 0 },
+            "sweep_width": { "type": "number", "minimum": 0 },
+            "barrier_width": { "type": "number", "minimum": 0 }
+          }
+        },
+        "sensors": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cameras_surround", "lidar_16", "encoders", "imu"],
+          "properties": {
+            "cameras_surround": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["count", "width", "height", "hz", "format", "max_age_ns"],
+              "properties": {
+                "count": { "type": "integer", "minimum": 1, "maximum": 8 },
+                "width": { "type": "integer", "minimum": 32, "maximum": 640 },
+                "height": { "type": "integer", "minimum": 24, "maximum": 480 },
+                "hz": { "type": "number", "exclusiveMinimum": 0 },
+                "format": { "type": "string", "enum": ["rgb8", "gray8"] },
+                "hfov_deg": { "type": "number", "exclusiveMinimum": 0, "maximum": 180 },
+                "max_age_ns": { "$ref": "#/$defs/NonNegativeInt" }
+              }
+            },
+            "close_range_scanner": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["triggered_only", "max_range_m", "max_age_ns"],
+              "properties": {
+                "triggered_only": { "const": true },
+                "max_range_m": { "type": "number", "exclusiveMinimum": 0 },
+                "max_age_ns": { "$ref": "#/$defs/NonNegativeInt" }
+              }
+            },
+            "lidar_16": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["layers", "azimuths", "hz", "min_range_m", "max_range_m", "max_age_ns"],
+              "properties": {
+                "layers": { "type": "integer", "minimum": 1, "maximum": 64 },
+                "azimuths": { "type": "integer", "minimum": 36, "maximum": 1024 },
+                "elevation_deg": {
+                  "type": "array",
+                  "items": { "type": "number" },
+                  "minItems": 1
+                },
+                "hz": { "type": "number", "exclusiveMinimum": 0 },
+                "min_range_m": { "type": "number", "minimum": 0 },
+                "max_range_m": { "type": "number", "exclusiveMinimum": 0 },
+                "max_age_ns": { "$ref": "#/$defs/NonNegativeInt" }
+              }
+            },
+            "ultrasound": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["count", "hz", "min_range_m", "max_range_m", "max_age_ns"],
+              "properties": {
+                "count": { "type": "integer", "minimum": 1, "maximum": 16 },
+                "hz": { "type": "number", "exclusiveMinimum": 0 },
+                "min_range_m": { "type": "number", "minimum": 0 },
+                "max_range_m": { "type": "number", "exclusiveMinimum": 0 },
+                "max_age_ns": { "$ref": "#/$defs/NonNegativeInt" }
+              }
+            },
+            "encoders": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["hz", "ticks_per_rev", "max_age_ns"],
+              "properties": {
+                "hz": { "type": "number", "exclusiveMinimum": 0 },
+                "ticks_per_rev": { "type": "integer", "minimum": 1 },
+                "max_age_ns": { "$ref": "#/$defs/NonNegativeInt" }
+              }
+            },
+            "imu": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["hz", "max_age_ns"],
+              "properties": {
+                "hz": { "type": "number", "exclusiveMinimum": 0 },
+                "max_age_ns": { "$ref": "#/$defs/NonNegativeInt" }
+              }
+            },
+            "audio": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["channels", "sample_rate_hz", "optional"],
+              "properties": {
+                "channels": { "type": "integer", "minimum": 1, "maximum": 4 },
+                "sample_rate_hz": { "type": "integer", "minimum": 8000 },
+                "optional": { "type": "boolean" }
+              }
+            }
+          }
+        },
+        "nominal_limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["max_speed_mps", "min_decel_mps2", "delay_budget_s", "margin_m"],
+          "properties": {
+            "max_speed_mps": { "type": "number", "exclusiveMinimum": 0 },
+            "min_decel_mps2": { "type": "number", "exclusiveMinimum": 0 },
+            "delay_budget_s": { "type": "number", "minimum": 0 },
+            "margin_m": { "type": "number", "minimum": 0 }
+          }
+        }
+      }
+    },
+    "SampleV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "type", "epoch", "stream", "sequence", "capture_start_ns", "capture_end_ns", "availability_ns", "frame_id", "calibration_revision", "valid", "payload"],
+      "properties": {
+        "version": { "$ref": "#/$defs/Version" },
+        "type": { "const": "SampleV1" },
+        "epoch": { "$ref": "#/$defs/NonNegativeInt" },
+        "stream": {
+          "type": "string",
+          "enum": ["cameras_surround", "close_range_scanner", "lidar_16", "ultrasound", "encoders", "imu", "mast_load", "sweeper", "beacon", "audio"]
+        },
+        "sequence": { "$ref": "#/$defs/NonNegativeInt" },
+        "capture_start_ns": { "$ref": "#/$defs/NonNegativeInt" },
+        "capture_end_ns": { "$ref": "#/$defs/NonNegativeInt" },
+        "availability_ns": { "$ref": "#/$defs/NonNegativeInt" },
+        "frame_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "calibration_revision": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "valid": { "type": "boolean" },
+        "payload": { "type": "object" }
+      }
+    },
+    "FeedbackV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "type", "epoch", "sequence", "sim_ns", "wheel_speed_mps", "steering_rad", "imu_accel_mps2", "imu_gyro_rps", "brake_active", "last_accepted_cmd_seq"],
+      "properties": {
+        "version": { "$ref": "#/$defs/Version" },
+        "type": { "const": "FeedbackV1" },
+        "epoch": { "$ref": "#/$defs/NonNegativeInt" },
+        "sequence": { "$ref": "#/$defs/NonNegativeInt" },
+        "sim_ns": { "$ref": "#/$defs/NonNegativeInt" },
+        "wheel_speed_mps": { "type": "number" },
+        "steering_rad": { "type": "number" },
+        "imu_accel_mps2": {
+          "type": "array",
+          "items": { "type": "number" },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "imu_gyro_rps": {
+          "type": "array",
+          "items": { "type": "number" },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "brake_active": { "type": "boolean" },
+        "last_accepted_cmd_seq": { "type": "integer", "minimum": -1 },
+        "fork_height_m": { "type": "number", "minimum": 0 },
+        "mast_tilt_rad": { "type": "number" },
+        "clamp_closed_frac": { "type": "number", "minimum": 0, "maximum": 1 },
+        "hydraulic_pressure_pa": { "type": "number", "minimum": 0 },
+        "sweeper_active": { "type": "boolean" },
+        "sweeper_bin_frac": { "type": "number", "minimum": 0, "maximum": 1 },
+        "beacon_active": { "type": "boolean" },
+        "barrier_deployed": { "type": "boolean" }
+      }
+    },
+    "ProposalV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "type", "epoch", "sequence", "obs_cutoff_ns", "intended_tick_ns", "expiry_ns", "speed_mps", "steering_rad", "candidate_id", "reason_code"],
+      "properties": {
+        "version": { "$ref": "#/$defs/Version" },
+        "type": { "const": "ProposalV1" },
+        "epoch": { "$ref": "#/$defs/NonNegativeInt" },
+        "sequence": { "$ref": "#/$defs/NonNegativeInt" },
+        "obs_cutoff_ns": { "$ref": "#/$defs/NonNegativeInt" },
+        "intended_tick_ns": { "$ref": "#/$defs/NonNegativeInt" },
+        "expiry_ns": { "$ref": "#/$defs/NonNegativeInt" },
+        "speed_mps": { "type": "number", "minimum": -1.5, "maximum": 2.0 },
+        "steering_rad": { "type": "number", "minimum": -1.2, "maximum": 1.2 },
+        "lift_rate_mps": { "type": "number", "minimum": -0.5, "maximum": 0.5 },
+        "tilt_rate_rps": { "type": "number", "minimum": -0.5, "maximum": 0.5 },
+        "clamp_target": { "type": "string", "enum": ["hold", "open", "close"] },
+        "sweeper_target": { "type": "string", "enum": ["off", "on"] },
+        "beacon_target": { "type": "string", "enum": ["off", "amber", "red"] },
+        "barrier_target": { "type": "string", "enum": ["retract", "deploy"] },
+        "candidate_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "reason_code": { "type": "string", "minLength": 1, "maxLength": 64 }
+      }
+    },
+    "ActuationV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "type", "issuer_role", "epoch", "sequence", "issued_sim_ns", "lease_end_ns", "brake_demand", "hold_state", "speed_mps", "steering_rad", "reason_code"],
+      "properties": {
+        "version": { "$ref": "#/$defs/Version" },
+        "type": { "const": "ActuationV1" },
+        "issuer_role": { "const": "guard" },
+        "epoch": { "$ref": "#/$defs/NonNegativeInt" },
+        "sequence": { "$ref": "#/$defs/NonNegativeInt" },
+        "issued_sim_ns": { "$ref": "#/$defs/NonNegativeInt" },
+        "lease_end_ns": { "$ref": "#/$defs/NonNegativeInt" },
+        "brake_demand": { "type": "number", "minimum": 0, "maximum": 1 },
+        "hold_state": { "type": "string", "enum": ["clear", "routine_yield", "latched_fault"] },
+        "speed_mps": { "type": "number", "minimum": -1.5, "maximum": 2.0 },
+        "steering_rad": { "type": "number", "minimum": -1.2, "maximum": 1.2 },
+        "lift_rate_mps": { "type": "number", "minimum": -0.5, "maximum": 0.5 },
+        "tilt_rate_rps": { "type": "number", "minimum": -0.5, "maximum": 0.5 },
+        "clamp_target": { "type": "string", "enum": ["hold", "open", "close"] },
+        "sweeper_target": { "type": "string", "enum": ["off", "on"] },
+        "beacon_target": { "type": "string", "enum": ["off", "amber", "red"] },
+        "barrier_target": { "type": "string", "enum": ["retract", "deploy"] },
+        "reason_code": { "type": "string", "minLength": 1, "maxLength": 64 }
+      }
+    },
+    "DecisionV1": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "type", "epoch", "sequence", "obs_cutoff_ns", "input_sequences", "candidate_count", "guard_verdict", "reason_code", "planner_wall_ms", "guard_wall_ms"],
+      "properties": {
+        "version": { "$ref": "#/$defs/Version" },
+        "type": { "const": "DecisionV1" },
+        "epoch": { "$ref": "#/$defs/NonNegativeInt" },
+        "sequence": { "$ref": "#/$defs/NonNegativeInt" },
+        "obs_cutoff_ns": { "$ref": "#/$defs/NonNegativeInt" },
+        "input_sequences": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/NonNegativeInt" }
+        },
+        "candidate_count": { "type": "integer", "minimum": 0 },
+        "selected_candidate_id": { "type": "string" },
+        "guard_verdict": { "type": "string", "enum": ["accept", "clamp", "veto_brake", "latch_hold"] },
+        "reason_code": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "planner_wall_ms": { "type": "number", "minimum": 0 },
+        "guard_wall_ms": { "type": "number", "minimum": 0 }
+      }
+    }
+  }
+}

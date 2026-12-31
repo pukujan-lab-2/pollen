@@ -1,0 +1,115 @@
+{
+  "description": "Sanitized observer/v1 playback fixture including a spreading glass floor-hazard patch, plain-English decision reason, and valid/invalid disturbance requests.",
+  "snapshot": {
+    "version": "v1",
+    "type": "ViewSnapshotV1",
+    "epoch": 1,
+    "tick": 200,
+    "sim_ns": 1000000000,
+    "last_event_seq": 40,
+    "robots": [
+      { "robot_id": "forklift-1", "role": "forklift", "pose": [6.5, 0.0, 0.0], "yaw_rad": 0.0 },
+      { "robot_id": "flagger-1", "role": "flagger", "pose": [11.2, -1.5, 0.0], "yaw_rad": 1.57, "beacon": "amber" },
+      { "robot_id": "cleanup-1", "role": "cleanup", "pose": [14.0, 1.2, 0.0], "yaw_rad": -2.4, "sweeper": "on" }
+    ],
+    "cartons": [
+      { "handle": "carton-A12", "pose": [12.0, 0.3, 0.0], "yaw_rad": 0.1 }
+    ],
+    "actors": [
+      { "handle": "actor-1", "pose": [12.1, -2.1, 0.0], "profile": "runner" }
+    ],
+    "floor_hazards": [
+      {
+        "patch_id": "haz-glass-001",
+        "kind": "glass_shards",
+        "center_m": [12.0, 0.3],
+        "radius_m": 0.95,
+        "density": 0.72,
+        "traction_penalty": 0.45,
+        "glare_factor": 0.6,
+        "lidar_scatter": 0.35
+      }
+    ]
+  },
+  "event": {
+    "version": "v1",
+    "type": "ViewEventV1",
+    "epoch": 1,
+    "event_seq": 41,
+    "sim_ns": 1050000000,
+    "poses": [
+      { "robot_id": "forklift-1", "pose": [6.55, 0.0, 0.0], "yaw_rad": 0.0 }
+    ],
+    "decision_reason": {
+      "robot_id": "forklift-1",
+      "decision_seq": 10,
+      "reason_code": "yield_visible_hazard",
+      "summary": "Slowing because the flagger beacon and broken glass patch are visible ahead.",
+      "guard_state": "routine_yield"
+    },
+    "floor_hazard_updates": [
+      {
+        "patch_id": "haz-glass-001",
+        "kind": "glass_shards",
+        "center_m": [12.0, 0.3],
+        "radius_m": 1.15,
+        "density": 0.64,
+        "traction_penalty": 0.42,
+        "glare_factor": 0.55,
+        "lidar_scatter": 0.32
+      }
+    ]
+  },
+  "valid_carton_push": {
+    "version": "v1",
+    "type": "DisturbanceRequestV1",
+    "epoch": 1,
+    "nonce": "nonce-push-0001",
+    "expiry_ns": 2000000000,
+    "kind": "carton_push",
+    "target_handle": "carton-A12",
+    "direction": [0.0, 1.0, 0.0],
+    "force_n": 35.0,
+    "duration_s": 0.2
+  },
+  "valid_ball_flick": {
+    "version": "v1",
+    "type": "DisturbanceRequestV1",
+    "epoch": 1,
+    "nonce": "nonce-flick-0002",
+    "expiry_ns": 2000000000,
+    "kind": "ball_flick",
+    "target_handle": "ball-1",
+    "direction": [1.0, 0.2, 0.0],
+    "impulse_ns": 2.4
+  },
+  "invalid_teleport_request": {
+    "version": "v1",
+    "type": "DisturbanceRequestV1",
+    "epoch": 1,
+    "nonce": "nonce-tele-0003",
+    "expiry_ns": 2000000000,
+    "kind": "teleport",
+    "target_handle": "carton-A12",
+    "direction": [1.0, 0.0, 0.0]
+  },
+  "invalid_steer_request": {
+    "version": "v1",
+    "type": "DisturbanceRequestV1",
+    "epoch": 1,
+    "nonce": "nonce-steer-0004",
+    "expiry_ns": 2000000000,
+    "kind": "steer",
+    "target_handle": "forklift-1",
+    "direction": [0.0, -1.0, 0.0]
+  },
+  "receipt": {
+    "version": "v1",
+    "type": "DisturbanceReceiptV1",
+    "epoch": 1,
+    "nonce": "nonce-push-0001",
+    "status": "accepted",
+    "applied_tick": 212,
+    "reason": "Applied 35 N push for 0.20 s at carton face."
+  }
+}

@@ -1,0 +1,49 @@
+# Isolated GPU-enabled Compose definition for the Windows RTX 4060 (WSL2 + Docker Desktop).
+# Keeps simulation, controller, and guard strictly separate from the Node/Three.js web service.
+
+services:
+  sim:
+    build:
+      context: ..
+      dockerfile: ops/Dockerfile.sim
+    image: pollen-robotics-sim:m1-dev
+    container_name: pollen-sim-rtx4060
+    stdin_open: true
+    tty: true
+    environment:
+      - POLLEN_EPOCH=1
+      - POLLEN_STEP_MS=5
+      - POLLEN_PROFILE=e16p-aisle-v1
+    deploy:
+      resources:
+        limits:
+          memory: 6G
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    networks:
+      - driver_internal
+    volumes:
+      - pollen_sim_artifacts:/artifacts
+
+  controller:
+    image: node:24-alpine
+    container_name: pollen-controller-m1
+    working_dir: /opt/pollen-robotics
+    volumes:
+      - ../contracts:/opt/pollen-robotics/contracts:ro
+      - ../controller:/opt/pollen-robotics/controller:ro
+    networks:
+      - driver_internal
+    depends_on:
+      - sim
+    command: ["node", "-e", "console.log('Controller container ready for M1 IPC binding')"]
+
+networks:
+  driver_internal:
+    internal: true
+
+volumes:
+  pollen_sim_artifacts:
