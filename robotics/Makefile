@@ -1,10 +1,10 @@
-.PHONY: all m0 contracts-test isolation-test m1 m2 m3 m4 m5 m6 m7 m8 web-regression-test sim-build-rtx4060
+.PHONY: all m0 contracts-test isolation-test m1 m2 m3 m4_test m4 m5 m5_m6_test m6 m7 m8 viewer viewer-test web-regression-test sim-build-rtx4060
 
 NODE ?= node
 PY ?= .venv/bin/python
 PYTEST ?= .venv/bin/pytest
 
-all: m0 m1 m2 m3 m4_test m5_m6_test m7 m8
+all: m0 m1 m2 m3 m4_test m5_m6_test m7 m8 viewer-test
 
 m0: contracts-test isolation-test
 	$(PYTEST) evaluation/tests/test_m0_parity.py
@@ -44,6 +44,12 @@ m7:
 
 m8:
 	$(PYTEST) evaluation/tests/test_m8_bridge_viewer.py
+
+viewer-test:
+	$(PYTEST) evaluation/tests/test_viewer_server.py
+
+viewer:
+	PYTHONPATH=.. $(PY) -m robotics.viewer.server
 
 web-regression-test:
 	cd .. && npm test && npm run test:audience && npm run build

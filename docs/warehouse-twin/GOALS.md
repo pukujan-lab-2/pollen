@@ -6,7 +6,7 @@
 
 **Measured today** · The existing lab reports [ball forecast errors](../../forklift/README.md#ball-benchmark) and [alignment and crossing results](../../forklift/README.md#alignment-and-crossing-benchmarks). Those tests cover the current JavaScript simulation.
 
-**Future goals · 31 December 2026 (M0–M8 local suite verified)** · Automated local gates for M0–M8 pass on `feat/warehouse-twin` (MuJoCo 4.2.0 + PyTorch MPS + ONNX Runtime CPU). G9 Dots 2 separation measured `0.0` max `z_dyn` shift; M6 kept the kinematic reference in control (Dots 2 held in shadow mode at `0.00%` time saving vs `>= 5%` threshold); `S2_nom_slick` remains an honestly logged non-completion. Numerical limits carry no authority for a real truck.
+**Future goals · 31 December 2026 (M0–M8 + RTX 4060 CUDA + standalone 3D viewer verified)** · Scaled 800-trajectory RTX 4060 training cut clearance error 33% (`2.55 m → 1.71 m`) with exact `0.0` G9 task-swap invariance. `S2_nom_slick` curb collision is fixed (delivers cleanly with realistic slip drift). M6 kept the kinematic reference in control (Dots 2 held in shadow mode at `0.00%` time saving vs `>= 5%` threshold). Standalone viewer live at `http://127.0.0.1:18455/`. Numerical limits carry no authority for a real truck.
 
 ## What must work
 

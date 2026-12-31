@@ -1,7 +1,7 @@
 {
   "views": 4,
   "resolution": "160x120",
-  "steady_4cam_plus_sensors_ms": 34.3,
+  "steady_4cam_plus_sensors_ms": 42.86,
   "mean_luma": 99.77,
   "views_luma": [
     61.39,

@@ -192,7 +192,8 @@ def build_aisle24_xml(cfg: SceneConfig | None = None) -> str:
         extra.append(
             f"""
             <geom name="slick_patch" type="box" pos="11.0 0.0 0.002" size="2.2 2.0 0.002"
-                  rgba="0.38 0.42 0.48 0.65" friction="{cfg.slick_patch_friction:.3f} 0.005 0.0001"/>
+                  rgba="0.38 0.42 0.48 0.65" contype="0" conaffinity="0"
+                  friction="{cfg.slick_patch_friction:.3f} 0.005 0.0001"/>
             """
         )
     if cfg.include_pickup_blockage:

@@ -1,9 +1,16 @@
 {
   "generated_at": "2026-12-31",
   "branch": "feat/warehouse-twin",
-  "milestones_completed": ["M0", "M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8"],
-  "hardware_host": "Apple M1 MacBook Pro (16 GB unified memory, native MuJoCo 4.2.0 + PyTorch 2.16.0 MPS + ONNX Runtime 1.32.0 CPU)",
-  "pending_remote_host": "Windows RTX 4060 PC (offline during run; Gazebo Jetty / ROS 2 Lyrical container recipe staged under robotics/ops/)",
+  "milestones_completed": ["M0", "M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8", "RTX4060_CUDA_SCALE", "STANDALONE_3D_VIEWER"],
+  "hardware_hosts": {
+    "training_cuda": "Windows PC — NVIDIA GeForce RTX 4060 Laptop GPU (8 GB VRAM, torch 2.11.0+cu128, mujoco 4.2.0)",
+    "local_dev_and_viewer": "Apple M1 MacBook Pro (16 GB unified memory, native MuJoCo 4.2.0 + PyTorch 2.16.0 MPS + ONNX Runtime 1.32.0 CPU)"
+  },
+  "live_viewer": {
+    "url": "http://127.0.0.1:18455/",
+    "isolation": "Standalone Three.js viewer inside robotics/viewer/ consuming validated observer/v1 payloads; caretaker/, forklift/, src/, deploy/, main, and stash@{0} untouched.",
+    "features": ["60m x 40m warehouse hall", "forklift/flagger/cleanup 3D models", "glowing beacon + barrier", "expanding/swept glass floor patches", "child/runner/prone actors", "dynamic lighting/smoke/rack-shake", "live controller switcher", "deduplicated safety-guard feed", "bounded push & rejected-steer receipts"]
+  },
   "physics_and_sensors": {
     "engine": "MuJoCo 4.2.0 (fixed 5 ms / 200 Hz step)",
     "lidar_16x360_low_ring_min_deg": -35,
@@ -12,44 +19,40 @@
     "warehouse60_3robot_rtf": 11.24,
     "warehouse60_3robot_rss_mb": 74.7
   },
-  "blind_spots_caught_and_fixed": [
-    "Self-occlusion of LiDAR against lowered forklift carriage/tines (resolved by masking own child-body geoms).",
-    "16 cm low-object blind spot underneath -25 deg LiDAR ring and 25 cm ultrasound (resolved by lowering LiDAR floor ring to -35 deg and front bumper ultrasound to z=0.10 m at bumper face).",
+  "bugs_caught_and_fixed": [
+    "LiDAR self-occlusion against lowered forklift carriage/tines (resolved by masking own child-body geoms).",
+    "16 cm low-object blind spot beneath -25 deg LiDAR ring and 25 cm ultrasound (resolved by lowering LiDAR floor ring to -35 deg and bumper ultrasound to z=0.10 m at front bumper face).",
     "Side ultrasound cone falsely triggering on blind-crossing screen beside the lane (resolved by directional front-cone gating).",
-    "Rear-parking path attempting to drive forward through dropped pallet (resolved by dock-clear backing park pad)."
+    "Rear-parking path attempting to drive forward through dropped pallet (resolved by dock-clear backing park pad).",
+    "S2_nom_slick curb collision: slick_patch geom defaulted to solid collision (4 mm brick edge catching forks at x=7.84 m); set contype=0 conaffinity=0 while keeping dynamic friction in world.py.",
+    "Viewer server re-entrant Lock deadlock inside apply_control() (switched to RLock and moved SSE fan-out outside the sim lock for <5 ms API responses)."
   ],
-  "dataset_m4": {
-    "families": 40,
-    "branches_per_family": 4,
-    "train_count": 112,
-    "val_count": 24,
-    "sealed_test_count": 24,
-    "train_counterexample_frac": 0.893,
-    "val_counterexample_frac": 1.0,
-    "sealed_test_counterexample_frac": 0.833,
-    "disjoint_splits_verified": true
-  },
-  "training_m5": {
-    "device": "mps",
+  "rtx4060_scaled_training_m5": {
+    "device": "cuda",
+    "cuda_peak_mem_mb": 34.02,
+    "dataset_families": 160,
+    "branches_per_family": 5,
+    "splits": { "train": 560, "val": 120, "sealed_test": 120 },
+    "epochs": 60,
     "seeds": [41, 73, 107],
     "jepa_dots2_total_params": 132932,
-    "dots2_mean_disp_mae_m": 0.1197,
-    "dots2_mean_shuffled_disp_mae_m": 0.1909,
-    "dots2_mean_clearance_mae_m": 2.5488,
+    "dots2_mean_disp_mae_m": 0.1056,
+    "dots2_mean_shuffled_disp_mae_m": 0.1572,
+    "dots2_mean_clearance_mae_m": 1.7084,
+    "dots2_clearance_improvement_vs_40fam_pct": 33.0,
     "dots2_max_g9_task_swap_diff": 0.0,
-    "dots2_mean_ztask_swap_shift": 0.345,
     "dots2_onnx_size_kb": 441.0,
-    "dots2_onnx_max_diff_z": 1.3e-6,
-    "dots2_onnx_cpu_12cand_p99_ms": 0.307,
+    "dots2_onnx_max_diff_z": 1.4e-6,
+    "dots2_onnx_cpu_12cand_p99_ms": 3.042,
     "h_jepa_total_params": 127458,
-    "h_jepa_mean_2s_disp_mae_m": 0.2747,
+    "h_jepa_mean_2s_disp_mae_m": 0.2052,
     "h_jepa_onnx_size_kb": 472.7,
-    "h_jepa_onnx_max_diff_z": 1.2e-6,
-    "h_jepa_onnx_cpu_12cand_p99_ms": 0.308,
+    "h_jepa_onnx_max_diff_z": 1.3e-6,
+    "h_jepa_onnx_cpu_12cand_p99_ms": 0.839,
     "flat_jepa_total_params": 103554,
-    "flat_jepa_mean_2s_disp_mae_m": 0.2776
+    "flat_jepa_mean_2s_disp_mae_m": 0.203
   },
-  "evaluation_m6": {
+  "evaluation_m6_rtx4060": {
     "kinematic_mean_charged_s": 25.803,
     "jepa_dots2_mean_charged_s": 25.803,
     "mean_time_saving_s": 0.0,
@@ -60,9 +63,8 @@
     "decision": "Keep kinematic reference in control; hold JEPA Dots 2 ONNX in shadow mode (0.00% time saving did not meet predeclared >=5% threshold with CI > 0)."
   },
   "known_limitations": [
-    "S2_nom_slick did not complete delivery within 40 s (stopped at x=7.84 m); retained honestly in evaluation report.",
+    "S2_nom_slick now delivers cleanly (delivered=True) after fixing the solid-curb bug, but wheel-slip odometry drift leaves final parking at x=11.32 m within 40 s (honest physical slip effect).",
     "Not calibrated to any physical warehouse or real truck; zero real-world safety certification.",
-    "Windows RTX 4060 PC was offline; Linux Gazebo Jetty / ROS 2 Lyrical container remains staged for remote parity runs.",
-    "Existing live Pollen website, viewer, main branch, and stash@{0} were intentionally left untouched."
+    "Existing live Pollen website, viewer, main branch, and stash@{0} remain completely untouched."
   ]
 }
