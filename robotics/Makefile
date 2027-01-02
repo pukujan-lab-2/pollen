@@ -1,4 +1,4 @@
-.PHONY: all m0 contracts-test isolation-test m1 m2 m3 m4_test m4 m5 m5_m6_test m6 m7 m8 viewer viewer-test web-regression-test sim-build-rtx4060
+.PHONY: all m0 contracts-test isolation-test m1 m2 m3 m4_test m4 m5 m5_m6_test m6 m7 m8 viewer viewer-test web-regression-test sim-build-rtx4060 train-load train-surround compare-warehouse
 
 NODE ?= node
 PY ?= .venv/bin/python
@@ -46,7 +46,16 @@ m8:
 	$(PYTEST) evaluation/tests/test_m8_bridge_viewer.py
 
 viewer-test:
-	$(PYTEST) evaluation/tests/test_viewer_server.py
+	$(PYTEST) evaluation/tests/test_viewer_server.py evaluation/tests/test_predictive.py evaluation/tests/test_surround.py evaluation/tests/test_hall_probes.py evaluation/tests/test_viewer_failures.py evaluation/tests/test_telemetry.py
+
+train-load:
+	PYTHONPATH=.. $(PY) -m robotics.training.load
+
+train-surround:
+	PYTHONPATH=.. $(PY) -m robotics.training.surround
+
+compare-warehouse:
+	PYTHONPATH=.. $(PY) -m robotics.evaluation.warehouse_comparison
 
 viewer:
 	PYTHONPATH=.. $(PY) -m robotics.viewer.server

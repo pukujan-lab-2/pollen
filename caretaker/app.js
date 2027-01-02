@@ -1,16 +1,12 @@
 import {suggestions} from "./suggestions.js";
-import {createElement,CircleDot,Undo2,Shuffle,Eye,Video,LayoutGrid,RotateCcw,Move,Compass,ScanLine,Play,Map as MapIcon,Bot,NotebookTabs,CircleHelp,Focus,Plus,Minus,Boxes,ArrowRight,X,ArrowUpRight,Moon,FileChartColumn,Sprout,LoaderCircle,ChevronUp,Menu,Wrench,Volume2,VolumeX} from 'lucide';
+import {icon,mountIcons} from './icons.js';
 import {tour} from './tour.js';
-import {showReplay} from './fork-view.js';
 import {view} from './view.js';
 import {mergeFrame} from './stream.mjs';
 import {motionBuffer} from './motion.mjs';
 import {animate,draw} from './art.js';
 const $=id=>document.getElementById(id);
-const icons={shuffle:Shuffle,ball:CircleDot,undo:Undo2,eye:Eye,video:Video,grid:LayoutGrid,reset:RotateCcw,move:Move,tour:Compass,optics:ScanLine,play:Play,map:MapIcon,bot:Bot,notebook:NotebookTabs,help:CircleHelp,center:Focus,plus:Plus,minus:Minus,parts:Boxes,start:ArrowRight,arrow:ArrowUpRight,x:X,moon:Moon,report:FileChartColumn,plant:Sprout,loading:LoaderCircle,up:ChevronUp,menu:Menu,wrench:Wrench,volume:Volume2,muted:VolumeX};
-const icon=(name,size=18)=>createElement(icons[name],{width:size,height:size,'stroke-width':1.9,'aria-hidden':'true'});
-document.querySelectorAll('[data-icon]').forEach(e=>e.replaceWith(icon(e.dataset.icon)));
-$('mark').innerHTML=Array.from({length:6},(_,i)=>`<path transform="rotate(${i*60},25,25)" fill="${['#85ffe0','#48eeb8','#56ffdb','#3cdbbf','#53edcc','#bcffdf'][i]}" d="M24 18C20 16 16 12 17 7Q18 2 24 2C30 2 33 8 29 14L26 18Q25 19 24 18Z"/>`).join('')+'<circle cx="25" cy="25" r="4" fill="white"/>';
+mountIcons();
 const safe=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const txt=(id,t)=>{if($(id).textContent!==t)$(id).textContent=t};
 const html=(id,t)=>{if($(id).cache!==t){$(id).cache=t;$(id).innerHTML=t}};
@@ -169,7 +165,7 @@ function roomInfo(){
   const data={
     1:['Workshop','Pip prints tools from up to four parts. Failed tools stay in the Recycle bin. They don’t refill the shelves.'],
     2:['Supply room','Pip can take up to four parts to the workshop in one backpack. The warehouse supplies one replacement at a time.'],
-    5:['Warehouse','Blue spotlights two crash tests for every delivery. Yellow takes a checked route for Pip. Zoom in to hear the trucks or tap a box to scan its QR code.'],
+    5:['Warehouse','Three forklifts share this floor. Follow a delivery from the pickup bay to the shelf, then watch Pip collect it at the hatch.'],
     6:['Backpack rack','Pip leaves the empty backpack here before operating the forklift or carrying a printed tool.']
   }[station];
   txt('stationTitle',data[0]);txt('stationCopy',data[1]);
@@ -188,11 +184,13 @@ function roomInfo(){
   }else if(station===5){
     const lift=s.lift;
     const hatch=lift?.phase==='ready'?'Open':lift?'Locked':'Empty';
-    detail=`<div class="formulas"><div>Forklift<b>${lift?labels[lift.phase]:'Parked'}</b></div>
-      <div>Shipment<b>${lift?lift.part+' · Bay '+lift.bay:s.hand?.box?s.hand.part+' with Pip':'None'}</b></div>
-      <div>Pickup hatch<b>${hatch}</b></div>
-      <div>Floor grip<b>${s.layout?.grip<.87?'Slippery':s.layout?.grip>1.1?'Grippy':'Normal'}</b></div></div>
-      <p>Grip and shelves change every five minutes between runs.</p><a class="forkLink" href="/forklift#trials">Watch JEPA trials ↗</a>`;
+    const route=lift?.truck?'Truck '+lift.truck+' · '+lift.bay+' → '+lift.drop:'Waiting for a truck';
+    detail=`<div class="formulas">
+      <div>Pip’s order<b>${lift?lift.part:s.hand?.box?s.hand.part+' with Pip':'None'}</b></div>
+      ${lift?'<div>Route<b>'+route+'</b></div><div>Delivery<b>'+labels[lift.phase]+'</b></div>':''}
+      <div>Pickup hatch<b>${hatch}</b></div></div>
+      <p>${lift?.problem?({refused:'A truck rejected a pallet during weighing.',blocked:'An earlier truck was blocked.',dropped:'An earlier load fell short of its shelf.',displaced:'A pallet moved off the shelf.',mismatch:'The label did not match Pip’s order.'})[lift.problem]:'The hatch opens after the pallet is on its shelf and the forks are clear.'}</p>
+      <a class="forkLink" href="/forklift#pip">${lift?.truck?'Follow Truck '+lift.truck:'Open warehouse cameras'} ↗</a>`;
   }
   html('detail',detail);
   txt('tracking','Pip at '+coord(s.pos)+' · '+(s.gear?'Backpack':'No backpack')+' · '+(s.hand?.part??s.hand?.tool??'No cargo'));
@@ -235,7 +233,7 @@ function renderFix(r,drawing,fault){
     if(!printing)html('checklist',safe(failed?(dropping?'Storing it in the Recycle bin':'Taking it to the Recycle bin'):s.print?(s.gear?'Returning the empty backpack':'Collecting the finished tool'):'On the way to the greenhouse'));
   }
   if(r.restockPart&&!fault){
-    txt('needed','Restocking '+r.restockPart);txt('ready',s.lift?'Bay '+s.lift.bay:'1 box');
+    txt('needed','Restocking '+r.restockPart);txt('ready',s.lift?.truck?'Truck '+s.lift.truck:'1 box');
     html('checklist',shipment());
   }
   txt('tankName',fixed?(s.health===100?'Healthy':'Recovering'):r.hazard);
@@ -272,7 +270,7 @@ function render(){
   if(r){
     if(r.restockPart){
       txt('title','Restocking '+r.restockPart);
-      txt('intro',s.hand?.box?'The new box counts once Pip reaches the shelf.':'Pip uses the warehouse computer without a backpack. The hatch unlocks after the forklift parks.');
+      txt('intro',s.hand?.box?'The new box counts once Pip reaches the shelf.':'Pip waits until the pallet lands and the truck backs clear.');
     }else if(st==='restock'&&r.decision)txt('intro','Pip says “'+r.decision.say+'”');
     if(s.job?.type==='reserves')txt('intro','The plants are stable. Pip is deciding whether to restock for next time.');
   }
@@ -333,23 +331,17 @@ function paint(now){
 }
 const how=`<button class="forkLink" id="reopenTour">Take the tour</button> <a class="forkLink" href="/forklift">Try the forklift ↗</a><h3>One shared lab</h3><p>Everyone watches the same experiment. When the lab is free, one visitor can start the next one. After 15 minutes without viewers, Pip can practice an existing scenario. Busy intervals are skipped. Your camera moves independently.</p>
 <h3>Look around</h3><p>Swipe to move. Use two fingers to turn or pinch to zoom. With a mouse, drag to turn or Shift-drag to move. Tap Follow Pip to return. Zoom in to hear nearby sounds. Pan away and they fade. The speaker button mutes your view. Tap the greenhouse icon to open a small live view. Drag it anywhere or use the arrow keys. Tap outside to close it. Numbers on the boxes and beside the parts show what’s left in storage.</p>
-<h3>Behind the glass</h3><p>Pip can carry four parts in the backpack. If a shelf is empty, Pip returns the bag, walks to the warehouse computer and sends a forklift to the right bay. The belt brings one box through the wall. The pickup hatch unlocks once the forklift is parked. Pip carries the box to storage.</p>
+<h3>Behind the glass</h3><p>Pip can carry four parts in the backpack. If a shelf is empty, Pip returns the bag, walks to the warehouse computer and sends a forklift to the right bay. The belt brings one box through the wall. The hatch unlocks after the pallet lands on the receiving shelf and the truck backs away. Pip carries the box to storage.</p>
 <h3>One problem at a time</h3><p>Choose a disruption and what stops it. DeepSeek draws the scene and makes decisions. Mistral steps in if a request fails. Pip’s language model gets a clue on arrival. The correct tool stays hidden.</p>
 <h3>What Pip can do</h3><p>At the greenhouse, Pip selects a tool. At the workshop, Pip writes a short program to fetch, return, assemble and use parts. The simulator moves Pip, checks the rules and runs scheduled visits, including when this tab closes.</p>
 <h3>How time works</h3><p>Pip sleeps for five real minutes between patrols. Starting an experiment wakes Pip once the scene is ready. One second is one lab minute. Drawing happens in the background. The lab clock pauses during decisions. Distressed plants lose half a percentage point per lab minute. A plus in the usage meter means some token counts are missing.</p>
 <h3>What you can read</h3><p>A model name marks Pip’s own comments. The journal has the full comment along with movement, sensor readings and tool use. The journal names the model or sensor that provided each update. Only you see the scores. Pip can keep, replace or forget a note at the dock.</p>`;
 const refreshJournal=journalUI({safe,clock,usageLine,stats,modelLabel,how,state:()=>s,preview:()=>preview});
-const replay=location.pathname==='/forklift';
 async function launch(){
-  if(replay){
-    document.body.classList.add('forkReplay');
-    await showReplay(sound);
-  }else{
-    setup().catch(()=>{$('offline').hidden=false});
-    requestAnimationFrame(paint);
-    camera=view(motion,sound);
-    if(matchMedia('(max-width: 760px)').matches)camera('-1');
-  }
+  setup().catch(()=>{$('offline').hidden=false});
+  requestAnimationFrame(paint);
+  camera=view(motion,sound);
+  if(matchMedia('(max-width: 760px)').matches)camera('-1');
   $('lab').classList.add('loaded');
   const about=$('aboutPollen'),toggle=$('aboutToggle');
   const explain=open=>{
@@ -365,7 +357,7 @@ async function launch(){
   document.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&about.classList.contains('open')){explain(false);toggle.focus()}
   });
-  const openTour=tour(replay,value=>{closeDock();camera?.(value)});
+  const openTour=tour(false,value=>{closeDock();camera?.(value)});
   document.addEventListener('click',e=>{
     if(e.target.id==='reopenTour'){$('panel').close();openTour()}
   });

@@ -1,87 +1,192 @@
-* { box-sizing: border-box; }
-html, body {
-  margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  background: #0d1422; color: #eef3fb;
+/* Live data in the forklift lab's existing stage, report and toolbar. */
+#stage{border-radius:inherit}
+#objectBoxes{clip-path:inset(49px 0 0)}
+@container(max-width:640px){
+  #objectBoxes{clip-path:inset(78px 0 0)}
+  #objectBoxes.overhead [data-kind="load"] span{display:none}
 }
-#twinCanvas {
-  position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab;
+@container(max-height:280px){
+  #objectBoxes{clip-path:inset(40px 0 0)}
 }
-#twinCanvas:active { cursor: grabbing; }
+#roomsGrid.single{border-radius:20px;container-type:size}
+#roomsGrid .simPane{pointer-events:none;z-index:1}
+#roomsGrid .cameraTitle,#roomsGrid .routeRead{position:relative;z-index:1}
+#roomsGrid .routeRead{align-items:flex-start;flex-direction:column;gap:2px}
+#roomsGrid .routeRead :first-child{color:var(--aqu)}
+#roomsGrid .routeRead span{background:#071a32b8;border-radius:6px;padding:2px 7px}
+#simClock[data-offline]{color:#ffbc83}
+#trialSummary .trialData{flex:none}
+#trialSummary h3{margin:0 0 7px}
+#trialSummary .comparison{align-items:stretch;gap:7px;margin-bottom:4px}
+#trialSummary .comparison span{font-size:12px}
+#trialSummary .comparison b{text-align:left;font-size:15px;color:var(--aqu)}
+#trialSummary .comparison small{font-size:12px;color:#bed2e3}
+#trialSummary #lastContact{margin:0;color:#ffad90}
+#contactReport summary,#downloadContacts{cursor:pointer;font-size:13px;color:var(--aqu)}
+#contactReport summary{padding:6px 0}
+#contactReport summary::after{content:'⌄';display:inline-block;margin-left:6px}
+#contactReport details[open] summary::after{transform:rotate(180deg)}
+#contactForecast{white-space:pre-wrap}
+#downloadContacts{text-decoration:underline;text-underline-offset:3px;padding:4px 0}
+#contactCount[data-contact],#trialSummary #saveWarning{color:#ffad90}
+#reportToggle[data-contact] svg{color:#ffad90}
+#contactCount{white-space:nowrap}
+#trialSummary .trialData p{margin:4px 0 9px}
+#guardState[data-hold]{color:#ffbc83}
+#incidents{padding:0;margin:9px 0 0;list-style:none;display:grid;gap:12px}
+#incidents li{display:flex;align-items:baseline;gap:11px;font-size:13px;line-height:1.42;color:#c3d6e7}
+#incidents time{font:500 11px var(--mono);color:var(--sub)}
+#incidents li:first-child,#incidents li:first-child time{color:var(--aqu)}
+#pushCarton{margin:0 0 4px;flex-shrink:0}
+#pushCarton span{font:500 12px var(--mono)}
+#forkBar #dropBall{background:var(--aqu);color:#09233c}
+#forkBar #dropBall:hover{background:#94ffe2}
+#followList{inset:auto;margin:0;background:#10253e;color:var(--ink);padding:5px;box-shadow:0 8px 28px #010b2199;border-radius:16px}
+#followList button{display:flex;justify-content:flex-start;width:100%;padding:0 16px;min-height:44px;border-radius:12px;font-size:14px}
+#followList button[aria-pressed=true],#followList button:hover{background:#255169;color:var(--aqu)}
+@media(max-width:760px){
+  #replay{padding-inline:16px}
+  #forkBar{width:100%;max-width:440px}
+  #forkBar button{flex:1;min-height:44px}
+  #forkBar button span{font-size:12px}
+  .single .cameraTitle strong{font-size:15px}
+  .single .routeRead{font-size:11px}
+  #replay.reading #truckHUD{grid-column:1/3}
+  #trialSummary .reportHead{top:-12px}
+  #simStatus{gap:10px;font-size:11px}
+  #bayLabel{padding-left:10px}
+  #replay.reading .routeRead span+span{display:none}
+  #incidents{gap:8px}
+}
+@media(max-width:540px){
+  .forkReplay .brand span{display:block}
+  #forkBar button{flex-direction:column;gap:4px}
+  #replay #forkBar button svg{display:block}
+  #forkBar button span{font-size:11px}
+  #forkBar:not(:has(#allTrials:not([hidden]))) button{padding:0 2px}
+  #replay{grid-template-rows:135px minmax(0,1fr) 38px 62px}
+  #replay.reading{grid-template-rows:98px minmax(90px,1fr) minmax(80px,38dvh) 0 62px}
+}
+@media(max-height:480px) and (orientation:landscape){
+  #replay.reading #truckHUD{grid-column:1}
+  #replay.reading #taskLine{display:none}
+  #replay.reading #simStatus{display:flex}
+  #forkBar button{min-height:34px}
+}
+@container(max-width:640px){
+  #truckHUD #cameraStrip{top:39px}
+}
+@container(max-height:280px){
+  #truckHUD #cameraStrip{top:6px}
+  #truckHUD #miniMap{bottom:8px;width:66px}
+}
 
-.glass {
-  background: rgba(15, 24, 42, 0.78);
-  backdrop-filter: blur(14px);
-  border: 1px solid rgba(160, 195, 255, 0.18);
-  border-radius: 14px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
+#truckHUD #miniMap{pointer-events:auto;cursor:zoom-in}
+#truckHUD #miniMap[aria-expanded=true]{width:min(312px,84cqw,73cqh);cursor:zoom-out;background:#06182ef5}
+#truckHUD #miniMap:focus-visible{outline:2px solid var(--aqu);outline-offset:2px}
+#trialSummary{mask-image:linear-gradient(to bottom,#000 calc(100% - 15px),transparent);padding-bottom:24px}
+#roomsGrid .cameraTitle{justify-content:flex-end;align-items:baseline}
+#roomsGrid .cameraTitle strong{font-size:14px}
+#truckSelect{position:absolute;display:flex;align-items:center;gap:2px;left:12px;top:10px;background:#071a32ed;padding:4px;border:1px solid #96ceee44;border-radius:15px;pointer-events:auto}
+#truckSelect span{font:650 14px var(--face);margin:0 7px}
+#truckSelect button{min-height:32px;width:35px;padding:0;border-radius:10px;background:transparent;color:var(--paint);font:700 15px var(--face)}
+#truckSelect button:hover{background:#2a405b}
+#truckSelect button[aria-pressed=true]{background:var(--paint);color:#071a32}
+#truckHUD button:focus-visible{outline:2px solid white;outline-offset:1px}
+@container(max-width:755px){
+  #truckSelect{left:8px;top:6px;padding:2px;border-radius:12px}
+  #truckSelect span{font-size:13px}
+  #truckHUD #cameraStrip{top:49px}
+  #objectBoxes{clip-path:inset(90px 0 0)}
 }
-.hud { position: fixed; z-index: 10; }
-
-.top-bar {
-  top: 12px; left: 12px; right: 12px;
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 8px 12px; flex-wrap: wrap;
+@container(max-height:280px){
+  #truckHUD #cameraStrip{top:auto;bottom:6px}
+  #truckHUD #miniMap{bottom:54px;width:60px}
+  #roomsGrid .routeRead{transform:translateY(-42px)}
 }
-.brand { display: flex; align-items: center; gap: 8px; font-size: 14px; }
-.dot { width: 10px; height: 10px; border-radius: 99px; background: #5eead4; box-shadow: 0 0 10px #5eead4; }
-.pill {
-  font-size: 11px; padding: 2px 8px; border-radius: 99px;
-  background: rgba(94, 234, 212, 0.16); color: #99f6e4;
-}
-.segmented { display: flex; gap: 4px; background: rgba(7, 12, 22, 0.55); padding: 3px; border-radius: 10px; }
-button {
-  appearance: none; border: 1px solid rgba(170, 200, 255, 0.16);
-  background: rgba(34, 49, 78, 0.65); color: #e8f0ff;
-  border-radius: 8px; padding: 6px 10px; font-size: 12px; cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
-}
-button:hover { background: rgba(62, 86, 130, 0.85); }
-button.active { background: #3b82f6; border-color: #93c5fd; color: #fff; font-weight: 600; }
-button.warn { border-color: rgba(248, 113, 113, 0.45); color: #fecaca; }
-
-.left-panel {
-  top: 70px; left: 12px; width: 224px; padding: 12px;
-  display: flex; flex-direction: column; gap: 12px;
-  max-height: calc(100vh - 118px); overflow-y: auto;
-}
-.right-panel {
-  top: 70px; right: 12px; width: 272px; padding: 12px;
-  display: flex; flex-direction: column; gap: 10px;
-  max-height: calc(100vh - 118px); overflow-y: auto;
-}
-h3 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #9fb3d9; }
-.btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
-.btn-stack { display: flex; flex-direction: column; gap: 5px; }
-.btn-stack button { text-align: left; }
-
-.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.stats div { background: rgba(9, 15, 28, 0.65); border-radius: 9px; padding: 7px 9px; }
-.stats small { display: block; font-size: 10px; color: #94a9cf; text-transform: uppercase; }
-.stats strong { font-size: 14px; color: #fff; }
-.stats strong.yield { color: #fbbf24; }
-.stats strong.fault { color: #f87171; }
-
-.legend { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11px; color: #cbd5e1; }
-.legend i { display: inline-block; width: 8px; height: 8px; border-radius: 99px; margin-right: 4px; }
-
-.feed-wrap ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.feed-wrap li {
-  font-size: 12px; line-height: 1.35; padding: 7px 8px; border-radius: 8px;
-  background: rgba(9, 15, 28, 0.62); border-left: 3px solid #60a5fa;
-}
-.feed-wrap li.yield { border-left-color: #fbbf24; }
-.feed-wrap li.fault { border-left-color: #f87171; }
-
-.receipt {
-  margin-top: 6px; padding: 7px 8px; border-radius: 8px; font-size: 11px; line-height: 1.35;
-  background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(52, 211, 153, 0.45); color: #d1fae5;
-}
-.receipt.rejected {
-  background: rgba(239, 68, 68, 0.16); border-color: rgba(248, 113, 113, 0.45); color: #fee2e2;
+#trialSummary .comparison b[data-near]{color:#ffbc70}
+#trialSummary{scrollbar-color:#6494ae #112137}
+#trialSummary #instruments h3::after{content:'↓';float:right;color:var(--sub);font-size:13px}
+@media(max-width:760px){
+  #trialSummary{mask-image:none}
+  #trialSummary #contactReport>div{padding-block:0}
+  #trialSummary .trialData{padding:4px 0}
+  #trialSummary .trialData h3{margin-bottom:4px}
+  #trialSummary .trialData p{margin-bottom:6px}
+  #trialSummary .reportHead{padding-block:2px}
+  #replay.reading #miniMap:not([aria-expanded=true]){width:min(96px,30cqw,30cqh)}
 }
 
-.hint {
-  bottom: 10px; left: 50%; transform: translateX(-50%);
-  padding: 5px 12px; font-size: 11px; color: #b7c6e4; white-space: nowrap;
+/* The scan is vehicle-relative. Plot colours match the measured and forecast traces. */
+#scan .scanTop{padding:0}
+#scan .scanTop h3{margin:0}
+#scan #radius{font:600 12px var(--face);color:#c6def0;background:#172d49;border:1px solid #365470;border-radius:8px;padding:4px;cursor:pointer}
+#scan .scanBody{padding:0;gap:8px}
+#polar{width:48%;height:auto;display:block}
+#trialSummary #jumpChart{display:none}
+#scan dl{margin:0;flex:1;display:grid;grid-template-columns:auto auto;gap:7px 4px;align-items:center}
+#scan dt{font-size:12px;color:var(--sub)}
+#scan dd{margin:0;white-space:nowrap;text-align:right;font:500 12px var(--mono);color:#ecfbff}
+#trialSummary .comparison #dots{color:#65bcff}
+#trialSummary .comparison #hierarchy{color:#ffbc70}
+#forecastPlot{width:100%;display:block;height:auto;touch-action:pan-y;cursor:crosshair}
+#forecastPlot:focus-visible,#radius:focus-visible{outline:2px solid var(--aqu);outline-offset:1px}
+#forecastKey{justify-content:flex-start;gap:14px;flex-wrap:wrap}
+#forecastKey span{color:#cbdfef;white-space:nowrap}
+#forecastKey span:before{content:'';display:inline-block;vertical-align:middle;width:11px;height:3px;border-radius:2px;margin-right:5px;background:#6fffd5}
+#forecastKey #dotsKey:before{background:#65bcff}
+#forecastKey #hierarchyKey:before{background:#ffbc70}
+#predictions{position:relative}
+#predictions h4{font-size:13px;font-weight:600;margin:8px 0 0;color:#e6f0fc}
+#plotReadout{position:absolute;inset:auto 0 5px;border-radius:5px;background:#122741;color:#f1f9ff;font:500 11px var(--mono);padding:2px 0;text-align:center;pointer-events:none}
+@media(max-width:760px){
+  #trialSummary #jumpChart:not([hidden]){display:inline-flex;color:var(--aqu);background:none;font-size:13px;margin-left:auto;padding:0 4px;min-height:36px}
+  #polar{width:42%;max-width:152px}
+  #scan #radius{min-height:34px}
+  #predictions{padding-bottom:12px!important}
+  #trialSummary .trialData:has(#truckName){padding:2px 0}
+}
+
+/* Comparisons stay inside the existing, dismissible sensor report. */
+#policyScores summary,#choiceReport summary,#saveScores{cursor:pointer;color:var(--aqu);font-size:13px;padding:6px 0}
+#policyScores>summary{font-size:15px;font-weight:700;color:var(--ink)}
+#policyScores p,#trialSummary #choiceReport p{font-size:12px;line-height:1.45;color:#bed2e3}
+#policyScores>div{display:block;padding:0}
+#policyScores #scopeButtons{display:flex;padding:3px;margin:6px 0;background:#0b1d32;border-radius:11px}
+#scopeButtons button{flex:1;font-size:12px;min-height:33px;border-radius:9px;color:var(--sub)}
+#scopeButtons [aria-pressed=true]{background:#25415a;color:var(--aqu)}
+#scoreMetric{width:100%;min-height:36px;border:1px solid var(--line);border-radius:10px;background:#10253e;color:#e3f0ff;padding:5px 7px;font:600 13px Manrope,sans-serif;margin:5px 0}
+#policyScores{--columns:minmax(0,1fr) 42px 40px 51px}
+#policyScores[data-metric="encounter"]{--columns:minmax(0,1fr) 32px 28px 42px 48px}
+#scoreRows .scoreLabel,#policyScores #scoreLegend{display:grid;grid-template-columns:var(--columns);align-items:center;gap:3px;text-align:right}
+#policyScores #scoreLegend{color:var(--sub);margin-top:10px}
+#policyScores #scoreLegend span{font:600 11px Manrope,sans-serif;color:inherit}
+#policyScores #scoreLegend span:first-child,#scoreRows strong{text-align:left}
+#scoreRows small{grid-column:2/-1;color:var(--sub)}
+#scoreRows section{margin:6px 0 10px}
+#scoreRows .scoreLabel{font-size:12px;line-height:1.5;font-variant-numeric:tabular-nums}
+#scoreRows strong{overflow-wrap:anywhere}
+#scoreRows b{min-width:46px}
+#scoreRows .scoreTrack{height:7px;display:flex;overflow:hidden;background:#203b55;border-radius:3px;margin-top:4px}
+#policyScores :is(#scoreRows,#scoreLegend) .part0{color:var(--aqu)}
+#policyScores :is(#scoreRows,#scoreLegend) .part1{color:#ff9c8a}
+#policyScores :is(#scoreRows,#scoreLegend) .part2{color:#ffcd7f}
+#policyScores :is(#extraCounts,#contactCases){display:block}
+#policyScores #contactCases p{color:#ffe0c7}
+#scoreRows .scoreTrack span{background:currentColor}
+#policyScores table,#choiceReport table{width:100%;font-size:12px;text-align:right;border-collapse:collapse;font-variant-numeric:tabular-nums}
+#trialSummary :is(#policyScores,#choiceReport) :is(td,th){padding:6px 1px;border-bottom:1px solid var(--line)}
+#trialSummary :is(#policyScores,#choiceReport) :is(td,th):first-child{text-align:left}
+#trialSummary .chosen{color:var(--aqu);font-weight:700}
+#trialSummary #surroundGap[data-near],#trialSummary #recentNear{color:#ffbc70}
+#trialSummary #recentNear[hidden]{display:none}
+#currentDecision{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px;font-size:12px;line-height:1.35;margin:4px 0 12px}
+#currentDecision dt{color:var(--sub)}
+#currentDecision dd{text-align:right;margin:0;overflow-wrap:anywhere}
+#trialSummary #policyScores [hidden],#trialSummary #choiceReport [hidden],#trialSummary #policyScores[hidden]{display:none}
+@media(pointer:coarse){#scopeButtons button,#scoreMetric,#policyScores summary,#choiceReport summary{min-height:44px}}
+.forkReplay #backToLab{color:var(--aqu)}
+@media(max-width:760px){
+  .forkReplay #backToLab{font-size:12px;min-width:0;padding:0 10px;gap:6px}
+  .forkReplay #backToLab svg{display:none}
 }

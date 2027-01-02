@@ -59,11 +59,12 @@ try{
   assert.equal(initial.viewers,undefined);
   assert(initial.labAudience.synthetic&&initial.labAudience.viewers>=265&&initial.labAudience.viewers<=297);
   assert.equal(initial.labAudience.viewers,JSON.parse((await get('/state')).body).labAudience.viewers);
-  const sample=JSON.parse((await get('/warehouse?bay=B')).body);
-  assert.equal(sample.book.runs.length,10);
-  assert.equal(sample.layout.debris.length,3);
-  assert.equal(sample.book.bay,'B');
-  assert.equal((await get('/warehouse?bay=foo')).status,400);
+  assert.equal(initial.fleet,true);
+  assert.equal(JSON.parse((await get('/warehouse')).body).snapshot,'/api/snapshot');
+  assert.match((await get('/forklift')).body,/src="\/fleet\.js/);
+  assert.match((await get('/')).body,/src="\/app\.js/);
+  assert.equal((await get('/internal/supply')).status,404);
+  assert.equal((await get('/internal/supply',{order:'test',part:'Copper'})).status,405);
   assert.equal((await get('/previews/forklift.png')).status,200);
   const pages=['/','/forklift'];
   const robots=await get('/robots.txt'),map=await get('/sitemap.xml');

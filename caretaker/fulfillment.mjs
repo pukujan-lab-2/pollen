@@ -8,6 +8,8 @@ export const bays=parts.map((part,i)=>({part,bay:'ABCD'[i],x:[-6,-3,3,6][i]}));
 export const pickup=[2,-10],aisle=-14.7,shelfZ=-17.55,beltZ=-12.35,hatchZ=-10.82;
 export const deepZ=-26.95,turnZ=-23.65;
 export const labels={
+  queued:'Waiting for a free truck',assigned:'Collecting the pallet',carrying:'On the way',
+  unloading:'Clearing the shelf',offline:'Warehouse disconnected',
   forecast:'Testing the approach',align:'Lining up the forks',contact:'Checking alignment',insert:'Sliding under the box',
   impact:'Forklift cooling down',short:'Backing up to retry',retry:'Scanning again',
   drive:'Driving to the shelf',lift:'Lifting the box',carry:'Taking it to the belt',

@@ -4,9 +4,8 @@
 
 A loaded forklift approaches a blind crossing. A carton slides out from behind a rack. Someone runs after it. The truck has a fraction of a second to decide whether to brake, steer or hold its course. What could it see in time? What happened to the load? When was it reasonable to move again?
 
-**Future goal** · Run that encounter in one shared 3D warehouse on the server. The warehouse would own the physics. A separate forklift controller would compare possible actions using its instruments, with an independent guard able to stop the truck. A recorder would see the whole scene and explain the outcome. The existing viewer is complete. The work ahead is in the simulation, training and tests.
+**Local warehouse** · [Start the viewer](../../robotics/README.md#watch-a-shift) to watch one continuous shift in [Pollen’s forklift UI](http://127.0.0.1:18455/forklift). Three simulated forklifts share the hall with twenty people, a cart, a sweeper and a flagger. Truck 1 uses H-JEPA, truck 2 uses JEPA Dots 2 and truck 3 uses sensor rules. They share the same planner design and independent safeguards. Open **Sensor report → Compare controllers** for live results and a [trial with rotated assignments](../../robotics/evaluation/reports/warehouse-comparison.json). The [original report](../../robotics/evaluation/reports/COMPLETION-REPORT.md) documents the earlier M0–M8 experiments. The public site remains independent.
 
-**Status · 31 December 2026 (M0–M8 verified, RTX 4060 CUDA scaled training done, live 3D viewer running).** The isolated digital twin passes all automated gates locally, ran scaled 800-trajectory / 60-epoch training on an RTX 4060-class GPU (`34.02 MB` peak VRAM, clearance error cut 33% to `1.71 m`, exact `0.0` G9 task-swap invariance), and serves a dedicated live 3D viewer at `http://127.0.0.1:18455/` without touching the existing site. See [COMPLETION-REPORT.md](../../robotics/evaluation/reports/COMPLETION-REPORT.md).
 
 ## The first working aisle
 
@@ -16,7 +15,7 @@ The first milestone that matters is a complete recorded trip without a browser. 
 
 ## One repository, separate programs
 
-Keep the current Node.js site, Three.js viewer, browser lab and five-model baseline where they are. Add an isolated `robotics/` tree in a future implementation branch of the same Pollen repository. Keep the existing root build and deployment entry points intact. The web app needs a small, versioned event contract and a playback example. It has no reason to install Gazebo, train a model or advance the shared clock.
+The Node.js site, Three.js viewer, browser lab and five-model baseline keep their existing build and deployment entry points. The local `robotics/` server reuses the forklift interface and feeds it a versioned event stream. Physics, trained weights and the shared clock stay on the server.
 
 ```text
                          private simulation
@@ -29,13 +28,13 @@ Keep the current Node.js site, Three.js viewer, browser lab and five-model basel
   fresh instruments and command history
 
   world truth + delivered packets + decisions → isolated recorder and scorer
-  selected poses + reasons → event bridge → existing Node app → existing viewer
+  selected poses + reasons → event bridge → local adapter → existing viewer
   viewer disturbance request → validated physical event → warehouse only
 ```
 
 A task can specify *which* order to carry and *where* it belongs by a visible bay code. Neither a task nor a viewer can supply a route, exact coordinates or a drive command. The controller knows its calibration, past accepted commands, measured motion and the current simulation time. It must infer where people and goods are. The scorer cannot answer its questions or veto a move on the basis of hidden geometry.
 
-[Repository boundaries](IMPLEMENTATION-PLAN.md#one-repository) and [runtime contracts](IMPLEMENTATION-PLAN.md#runtime-contracts) describe how to enforce this split. A future adapter can feed the completed viewer. There is no redesign, second frontend or new public release in this planning phase.
+[Repository boundaries](IMPLEMENTATION-PLAN.md#one-repository) and [runtime contracts](IMPLEMENTATION-PLAN.md#runtime-contracts) describe this split. The [local adapter](../../robotics/viewer/app.js) uses the same [forklift page](../../caretaker/index.html) as the public site.
 
 ## What exists today
 

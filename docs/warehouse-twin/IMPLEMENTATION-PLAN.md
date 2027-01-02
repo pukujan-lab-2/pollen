@@ -6,7 +6,7 @@
 
 **Available today** · The [local setup](../../README.md#run-locally) runs Pollen’s JavaScript simulation. The [model evaluations](../../forklift/README.md#evaluate-the-shipped-models) use the five checked-in predictors. See [how the lab works](../architecture.md#current-lab-and-future-digital-twin) for the current boundary between the server and browser.
 
-**Status · 31 December 2026 (M0–M8 + RTX 4060 CUDA + standalone 3D viewer verified).** All local milestones, scaled 800-trajectory RTX 4060 CUDA training (`34.02 MB` peak VRAM, clearance MAE `1.71 m`, exact `0.0` G9 invariance), `S2_nom_slick` curb-collision fix, and the isolated Three.js viewer (`robotics/viewer/`, live at `http://127.0.0.1:18455/`) pass verification on `feat/warehouse-twin`. See [COMPLETION-REPORT.md](../../robotics/evaluation/reports/COMPLETION-REPORT.md). Nothing modifies the live site, physical robot, or public branch.
+**Local integration** · The [warehouse server](../../robotics/README.md#watch-a-shift) now serves the existing Pollen forklift interface. One simulation runs the deliveries, people, cleanup and changing visibility. Each browser controls its own camera. The [original completion report](../../robotics/evaluation/reports/COMPLETION-REPORT.md) records the earlier M0–M8 tests and RTX 4060 training run separately.
 
 ## One repository
 
@@ -352,7 +352,7 @@ Derive independent streams for layout, actors, sensor error, contact disturbance
 
 For each method calculate endpoint errors only where predictions exist and show the number attempted and missing. Also report the number with a true endpoint, lost observations and timeout censoring. Count critical missing predictions as failed coverage. Keep actor-triggered surprises in the primary result and stratify after scoring. A replay of the [historical ball test](../../forklift/evaluate-ball.mjs) counted 20,864 eligible starts. Of those, 16,624 retained a continuous track, 4,038 had a simulated endpoint despite a track interruption and 202 lacked a full second before the run ended. To check that breakdown, keep a scorer-only copy of each [eligible forecast](../../caretaker/driver.mjs#L131-L146) for ten ticks even when the driver discards its track. Compare the due tick with the driver’s recorded score and the [simulated endpoint](../../caretaker/ball-game.mjs#L150-L158). An evaluator that retains only easy visible moments can conceal failures.
 
-For each comparison give the per-episode table, family totals, a paired bootstrap over entire layout families with 10,000 draws and separate training-seed results. Freeze resampling seed and weighting. For the primary time metric use mean charged seconds per assigned service trip, including failures as defined in [GOALS.md](GOALS.md#risk-timing-and-work). Treat a 95% interval as conditional on the sampled simulation families. It omits simulator bias and real-world variation.
+For each comparison give the per-episode table, family totals, a paired bootstrap over entire layout families with 10,000 draws and separate training-seed results. Freeze resampling seed and weighting. Assess forecast errors, safety and handling failures, and successful task completion separately. Trip duration is descriptive only. See [controller comparison](GOALS.md#controller-comparison). Treat a 95% interval as conditional on the sampled simulation families. It omits simulator bias and real-world variation.
 
 ### Recording and replay
 

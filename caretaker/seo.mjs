@@ -4,16 +4,16 @@ const pages={
   '/':{
     title:'Test an LLM in a Live 3D Greenhouse | Pollen',
     heading:'Can an LLM keep a greenhouse alive?',
-    description:'Test an LLM by giving Pip a greenhouse emergency. Watch the robot choose tools and gather supplies, then try a JEPA prediction model in the forklift lab.',
+    description:'Test an LLM by giving Pip a greenhouse emergency. Watch Pip choose tools and request supplies from three forklifts in a shared warehouse.',
     story:'A pipe is leaking. Can Pip’s language model figure out which tool will save the plants? Start a new experiment when the lab is free, or follow the repair already underway. Everyone watches the same robot at work.',
     image:'greenhouse',alt:'Pip, a small white robot, beside three rows of plants in the Pollen greenhouse.',
     link:'Explore the JEPA forklift simulation',other:'/forklift'
   },
   '/forklift':{
     title:'Test a JEPA Prediction Model in a 3D Forklift Lab | Pollen',
-    heading:'Can JEPA predict which forklift route will work?',
-    description:'Test a JEPA prediction model in a 3D warehouse. Move a box into the aisle and compare predicted clearance with the forklift’s measured path across ten trials.',
-    story:'Flick the ball toward a shelf and watch the yellow dots predict its bounce. Open Sensor report to see how close the forecast came. Choose All rooms to compare ten forklift routes around fallen boxes. Trial report shows each prediction alongside the measured result.',
+    heading:'Can three forklifts keep Pip supplied?',
+    description:'Follow three forklifts in a shared 3D warehouse. Compare JEPA predictions, onboard sensors and actual deliveries to Pip’s greenhouse.',
+    story:'Follow a pallet from pickup to delivery. Open the sensor report to compare the three trucks as they navigate moving crowds, obstacles and changes in visibility.',
     image:'forklift-trials',alt:'Pollen’s forklift camera shows three fallen boxes and a trial report comparing JEPA’s predicted clearance with the simulator’s measurement.',
     link:'Test an LLM in Pip’s greenhouse',other:'/'
   }

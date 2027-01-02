@@ -622,8 +622,8 @@ body:has(#introTour:not([hidden])) #clock{opacity:.48}
 /* The lab audience is part of the game HUD. */
 #labAudience{position:absolute;left:0;top:58px;border-radius:12px;height:33px;padding:0 11px;display:inline-flex;align-items:center;gap:7px;font:700 14px var(--face);font-variant-numeric:tabular-nums;letter-spacing:.03em;pointer-events:auto;box-shadow:0 3px 12px #05102933;background:#101f36ee}
 #labAudience svg{color:#ff7386;width:18px;height:18px}
-@media(max-width:940px){#labAudience{left:122px;top:57px}}
-@media(max-width:760px){#labAudience{left:106px;top:48px;height:35px;font-size:13px;gap:6px;padding:0 10px}}
+@media(max-width:940px){#labAudience{left:145px;top:57px}}
+@media(max-width:760px){#labAudience{left:125px;top:48px;height:35px;font-size:13px;gap:6px;padding:0 10px}}
 
 #aboutToggle{position:absolute;top:58px;left:91px;border-radius:12px;padding:0 12px;height:33px;font-size:13px;pointer-events:auto;color:#cde2fb}
 .forkReplay #aboutToggle{left:167px;top:5px;height:40px}
@@ -645,9 +645,9 @@ body:has(#introTour:not([hidden])) #clock{opacity:.48}
 #roomsGrid.single .crateHandle:hover,#roomsGrid.single .crateHandle:active{border:2px solid #fff8ae}
 #forkBar #editFloor[aria-expanded=true]{background:#174c56;color:var(--aqu)}
 .forkReplay #sound{background:#14263c;border:1px solid #aaccee38;border-radius:14px}
-@media(max-width:940px){#aboutToggle{left:214px;top:56px;height:36px}.forkReplay #aboutToggle{left:142px}}
+@media(max-width:940px){#aboutToggle{left:236px;top:56px;height:36px}.forkReplay #aboutToggle{left:142px}}
 @media(max-width:760px){
- #aboutToggle{left:189px;top:48px;height:35px;font-size:12px}
+ #aboutToggle{left:207px;top:48px;height:35px;font-size:12px}
  .forkReplay #aboutToggle{top:0;left:118px;height:36px}
  #forkBar:has(#allTrials:not([hidden])) #editFloor{width:auto;padding:0 10px}
  #forkBar:has(#allTrials:not([hidden])) #editFloor span{position:static;clip-path:none;width:auto;height:auto}

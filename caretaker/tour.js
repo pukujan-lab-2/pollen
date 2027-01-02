@@ -4,8 +4,8 @@ const $=id=>document.getElementById(id);
 const slides=[
   ['Meet Pip','One robot, five rooms and a greenhouse full of thirsty plants. Everyone here is watching the same Pip.'],
   ['Give Pip a problem','When the lab is free, choose New experiment. You pick the problem and the fix. Pip gets clues and has to build the right tool.'],
-  ['Mind the boxes','The blue room spotlights two crash tests for every delivery. Pip takes a checked route to the yellow truck. Zoom in to hear each room.','route'],
-  ['Hard hats, one ball','A gentle tap can roll under the cargo. A hard hit can knock it off. Try JEPA to take a shot in your own copy of the warehouse.','kick']
+  ['Mind the boxes','Pip requests supplies when a shelf runs low. One of three trucks collects a pallet and takes it to a receiving shelf.','route'],
+  ['Hard hats, one ball','Open the warehouse to follow a truck, see its sensors or flick the ball. Everyone sees the same floor, including the deliveries Pip is waiting for.','kick']
 ];
 const replaySlides=[
   ['Aim for the cargo','Flick the ball at the cargo before the clamps close. A gold glass means the box sounds fragile. A red crack means something may have broken.','kick'],
@@ -45,8 +45,8 @@ function picture(type){
       worker+'<path d="M231 60Q189 '+(arc?'-36':'-18')+' 121 49" stroke="#eaff79" stroke-width="3.5" stroke-linecap="round" stroke-dasharray=".1 9" fill="none"/><g class="tourKick"><circle cx="230" cy="60" r="9" fill="#eaff70"/><path d="M225 53q9 4 5 15m-8-6q6-6 16-2" stroke="#386345" stroke-width="1.7" fill="none"/></g>'}
   </svg>`;
 }
-export function tour(replay,camera){
-  const steps=replay?replaySlides:slides,key='pollen.intro.1',panel=$('introTour');
+export function tour(replay,camera,steps=replay?replaySlides:slides){
+  const key='pollen.intro.1',panel=$('introTour');
   let index=0,previous;
   function show(i){
     const [title,copy,art]=steps[i];

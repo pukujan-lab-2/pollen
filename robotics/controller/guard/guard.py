@@ -8,6 +8,7 @@ import math
 from typing import Any
 
 from robotics.contracts.validate import validate_driver_message
+from robotics.controller.guard.sweep import SweepGuard
 
 REQUIRED_STREAMS: tuple[str, ...] = ("lidar_16", "cameras_surround", "encoders", "imu")
 LEASE_DURATION_NS = 20_000_000
@@ -35,8 +36,16 @@ class IndependentGuard:
         self._last_digest: dict[str, str] = {}
         self._frozen_repeat_count: dict[str, int] = {}
         self._cmd_seq = 0
+        self.sweep = SweepGuard()
 
     def _brake(self, current_sim_ns: int, hold_state: str, reason: str) -> dict[str, Any]:
+        # An invalid stream cannot count towards the continuous clear interval.
+        if ("_stream_" in reason or reason == "invalid_sample_or_truth_leak") and (
+            self.rig["sensors"]["lidar_16"].get("surround_mm")
+        ):
+            self.sweep.invalid()
+        if reason != "surround_wait":
+            self.sweep.clear_since = None
         self._cmd_seq += 1
         cmd = {
             "version": "v1",
@@ -65,6 +74,7 @@ class IndependentGuard:
         feedback: dict[str, Any],
         proposal: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        self.sweep.last = {}
         if self.latched_fault:
             return self._brake(current_sim_ns, "latched_fault", self.latch_reason or "latched_fault_active")
 
@@ -126,12 +136,24 @@ class IndependentGuard:
         if float(cam_p.get("mean_luma", 128.0)) < 15.0:
             return self._brake(current_sim_ns, "routine_yield", "low_visibility_darkness")
 
-        # Conservative stopping distance check on raw LiDAR (directional) + ultrasound
+        if proposal is None:
+            return self._brake(current_sim_ns, "routine_yield", "missing_proposal")
+        if not validate_driver_message("ProposalV1", proposal, expected_epoch=self.epoch)["ok"]:
+            return self._brake(current_sim_ns, "routine_yield", "invalid_proposal")
+        if int(proposal["expiry_ns"]) <= current_sim_ns:
+            return self._brake(current_sim_ns, "routine_yield", "expired_proposal")
+
+        # First check the entire vehicle, including the side opposite travel.
+        # Longitudinal braking and bumper checks below remain additional vetoes.
+        lidar_p = latest["lidar_16"]["payload"]
+        if self.rig["sensors"]["lidar_16"].get("surround_mm"):
+            reason = self.sweep.check(current_sim_ns, lidar_p, feedback, proposal, self.rig["nominal_limits"])
+            if reason:
+                return self._brake(current_sim_ns, "routine_yield", reason)
         spd = float(feedback["wheel_speed_mps"])
         d_req = compute_required_stop_distance_m(spd, self.rig["nominal_limits"])
         # Account for fork/load front overhang when moving forward (1.5 m front sweep envelope)
         is_reversing = proposal is not None and float(proposal.get("speed_mps", 0.0)) < -0.02
-        lidar_p = latest["lidar_16"]["payload"]
         req_dir_range = float(lidar_p.get("min_rear_m", lidar_p.get("min_range_m", 20.0))) if is_reversing else float(lidar_p.get("min_front_m", lidar_p.get("min_range_m", 20.0)))
         effective_d_req = d_req + (0.9 if is_reversing else 1.55)
         if req_dir_range < effective_d_req:
@@ -148,12 +170,20 @@ class IndependentGuard:
         if isinstance(va, list) and va:
             amber_ahead = float(va[0])
 
-        if proposal is None:
-            return self._brake(current_sim_ns, "routine_yield", "missing_proposal")
-        if not validate_driver_message("ProposalV1", proposal, expected_epoch=self.epoch)["ok"]:
-            return self._brake(current_sim_ns, "routine_yield", "invalid_proposal")
-        if int(proposal["expiry_ns"]) <= current_sim_ns:
-            return self._brake(current_sim_ns, "routine_yield", "expired_proposal")
+        # Every policy uses this same interlock. Lowering to return a refused
+        # pallet to its support must remain possible with the drive stopped.
+        mast = latest.get("mast_load")
+        if "mast_load" in self.rig["sensors"] and (proposal.get("lift_rate_mps", 0) > 0
+                or proposal.get("clamp_target") == "close" or feedback.get("clamp_closed_frac", 0) > .5):
+            if not mast or not mast["valid"] or current_sim_ns - mast["capture_end_ns"] > 60_000_000:
+                return self._brake(current_sim_ns, "routine_yield", "missing_load_reading")
+            kg = mast["payload"].get("supported_kg")
+            if not isinstance(kg, (float, int)) or not math.isfinite(kg) or kg < 0:
+                return self._brake(current_sim_ns, "routine_yield", "missing_load_reading")
+            if (kg >= self.rig["sensors"]["mast_load"]["capacity_kg"] and
+                    (proposal.get("clamp_target") == "close" or proposal.get("lift_rate_mps", 0) > 0
+                     or abs(proposal["speed_mps"]) > 0)):
+                return self._brake(current_sim_ns, "routine_yield", "overload_interlock")
 
         max_spd = float(self.rig["nominal_limits"]["max_speed_mps"])
         if amber_ahead >= 0.10:

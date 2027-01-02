@@ -3,8 +3,16 @@ __pycache__/
 *.pyc
 .pytest_cache/
 artifacts/datasets/
-artifacts/checkpoints/
+artifacts/checkpoints/*
+artifacts/failures/
+artifacts/outbox/
 *.npz
 *.pt
 *.onnx
 *.onnx.data
+!artifacts/checkpoints/h_jepa_dyn.onnx
+!artifacts/checkpoints/h_jepa_surround.onnx
+!artifacts/checkpoints/h_jepa_load.onnx
+!artifacts/checkpoints/jepa_dots2_dyn.onnx
+!artifacts/checkpoints/jepa_dots2_surround.onnx
+!artifacts/checkpoints/jepa_dots2_load.onnx

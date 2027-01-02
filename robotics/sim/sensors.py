@@ -10,22 +10,39 @@ Implements:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import math
+from dataclasses import dataclass
 from typing import Any
 
 import mujoco
 import numpy as np
 
+from robotics.sim.hall_layout import BAYS, DOCKS, FACING, TAG_SET
+from robotics.sim.mast import instruments
 from robotics.sim.world import WarehouseSim
 
+PALLET_GEOMS = ("pallet_base", "cargo_box", "pallet_runner_0", "pallet_runner_1")
 LIDAR_ELEVATIONS_DEG: tuple[float, ...] = (
-    -35.0, -30.0, -25.0, -21.0, -17.0, -13.0, -10.0, -7.0,
-    -4.0, -1.0, 1.0, 3.0, 5.0, 7.0, 10.0, 14.0,
+    -35.0,
+    -30.0,
+    -25.0,
+    -21.0,
+    -17.0,
+    -13.0,
+    -10.0,
+    -7.0,
+    -4.0,
+    -1.0,
+    1.0,
+    3.0,
+    5.0,
+    7.0,
+    10.0,
+    14.0,
 )
 
 
-def make_forklift_rig(calibration_revision: str = "e16p-aisle-v1") -> dict[str, Any]:
+def make_forklift_rig(calibration_revision: str = "e16p-aisle-v1", *, mast=False) -> dict[str, Any]:
     return {
         "version": "v1",
         "type": "RigV1",
@@ -39,6 +56,7 @@ def make_forklift_rig(calibration_revision: str = "e16p-aisle-v1") -> dict[str, 
             "fork_length": 0.900,
         },
         "sensors": {
+            **({"mast_load": {"hz": 50, "max_age_ns": 60_000_000, "capacity_kg": 500}} if mast else {}),
             "cameras_surround": {
                 "count": 4,
                 "width": 160,
@@ -57,8 +75,9 @@ def make_forklift_rig(calibration_revision: str = "e16p-aisle-v1") -> dict[str, 
                 "layers": 16,
                 "azimuths": 360,
                 "elevation_deg": list(LIDAR_ELEVATIONS_DEG),
-                "hz": 10,
+                "hz": 50 if mast else 10,
                 "min_range_m": 0.15,
+                **({"surround_mm": True, "upper_elevation_deg": [28,45,65,80]} if mast else {}),
                 "max_range_m": 20.0,
                 "max_age_ns": 150_000_000,
             },
@@ -94,8 +113,25 @@ class FaultConfig:
 class SensorEmulator:
     """Samples realistic noisy, latency-tagged SampleV1 and FeedbackV1 packets."""
 
-    def __init__(self, sim: WarehouseSim, *, seed: int = 202, enable_rgb_render: bool = False) -> None:
+    def __init__(
+        self, sim: WarehouseSim, *, truck_index: int = 0, seed: int = 202, enable_rgb_render: bool = False
+    ) -> None:
         self.sim = sim
+        self.truck = sim.trucks[truck_index]
+        self.prefix = self.truck.prefix
+        self._rig_id = sim._body_id[self.prefix + "forklift"]
+        self._lidar = sim.model.site(self.prefix + "lidar_site").id
+        if sim.live_hall:
+            self._bumper = sim.model.site(self.prefix + "bumper_site").id
+        self._payload_ids = {
+            sim._geom_id[self.prefix + k] for k in PALLET_GEOMS if self.prefix + k in sim._geom_id
+        }
+        self._self_ids = {
+            i for i, b in enumerate(sim.model.geom_bodyid) if sim.model.body_rootid[b] == self._rig_id
+        }
+        self._self_ids.update(
+            sim._geom_id[k] for k in ("pickup_pad", "drop_pad", "park_pad", "slick_patch") if k in sim._geom_id
+        )
         self.rng = np.random.default_rng(seed)
         self.enable_rgb_render = bool(enable_rgb_render)
         self._renderer: mujoco.Renderer | None = None
@@ -123,8 +159,15 @@ class SensorEmulator:
         u_az = np.deg2rad(np.array([0, 35, 90, 145, 180, -145, -90, -35], dtype=np.float64))
         self._ultra_dirs_local = np.stack([np.cos(u_az), np.sin(u_az), np.zeros_like(u_az)], axis=-1)
 
-        # Precompute 36-bin polar front-to-rear angles for compact ML features
-        self._polar_bins = 36
+        # Low forward fan underneath a loaded pallet on the live hall rigs.
+        angles = np.deg2rad(np.arange(-60, 61, 2))
+        self._low_dirs = np.column_stack((np.cos(angles), np.sin(angles), np.zeros_like(angles)))
+        # Additional upward rays cover the mast and lifted cargo. Keep the
+        # legacy 16-layer scan unchanged for the existing front readouts.
+        az,el=np.meshgrid(np.deg2rad(np.arange(0,360,5)), np.deg2rad([28.,45.,65.,80.]))
+        self._upper_dirs=np.stack((np.cos(el)*np.cos(az),np.cos(el)*np.sin(az),np.sin(el)),axis=-1).reshape(-1,3)
+        self._el_rad = el_grid.ravel()
+        self._floor_scale = 1 / np.maximum(np.abs(self._ray_dirs_local[:, 2]), 1e-3)
 
     def close(self) -> None:
         if self._renderer is not None:
@@ -136,11 +179,11 @@ class SensorEmulator:
         self._seq[stream] = v
         return v
 
-    def cast_lidar_16(self, *, smoke: float = 0.0) -> dict[str, Any]:
+    def cast_lidar_16(self, *, smoke: float = 0.0, planner_scan: bool = True) -> dict[str, Any]:
         """Cast 16x360 LiDAR rays against real MuJoCo geometry (excluding forklift self geoms)."""
-        sid = mujoco.mj_name2id(self.sim.model, mujoco.mjtObj.mjOBJ_SITE, "lidar_site")
+        sid = self._lidar
         origin = self.sim.data.site_xpos[sid].copy()
-        _, _, yaw = self.sim.forklift_pose()
+        _, _, yaw = self.sim.forklift_pose(self.truck.index)
         c, s = math.cos(yaw), math.sin(yaw)
         rot = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64)
         world_dirs = self._ray_dirs_local @ rot.T
@@ -148,7 +191,7 @@ class SensorEmulator:
         nray = world_dirs.shape[0]
         geomid = np.zeros(nray, dtype=np.int32)
         dist = np.zeros(nray, dtype=np.float64)
-        f_bid = mujoco.mj_name2id(self.sim.model, mujoco.mjtObj.mjOBJ_BODY, "forklift")
+        f_bid = self._rig_id
         mujoco.mj_multiRay(
             self.sim.model,
             self.sim.data,
@@ -164,34 +207,7 @@ class SensorEmulator:
             20.0,
         )
 
-        # Exclude own forklift child-body geoms (mast/carriage/forks) from LiDAR returns.
-        own_geoms = set()
-        for gname in (
-            "carriage_plate", "fork_tine_l", "fork_tine_r", "fork_chassis",
-            "fork_mast_left", "fork_mast_right", "fork_overhead_guard",
-            "wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr",
-            "pickup_pad", "drop_pad", "park_pad", "slick_patch",
-        ):
-            gid = mujoco.mj_name2id(self.sim.model, mujoco.mjtObj.mjOBJ_GEOM, gname)
-            if gid >= 0:
-                own_geoms.add(gid)
-        if self.sim._carrying_pallet:
-            for gname in ("pallet_base", "cargo_box"):
-                gid = mujoco.mj_name2id(self.sim.model, mujoco.mjtObj.mjOBJ_GEOM, gname)
-                if gid >= 0:
-                    own_geoms.add(gid)
-        # During nominal pickup approach at the pickup pad, cargo_pallet is the target to engage.
-        if (
-            not self.sim._carrying_pallet
-            and not self.sim._pallet_delivered
-            and not self.sim.cfg.include_pickup_blockage
-            and abs(self.sim.forklift_pose()[0] - (5.0 if self.sim.cfg.mode == "warehouse60" else 4.8)) < 3.4
-        ):
-            for gname in ("pallet_base", "cargo_box"):
-                gid = mujoco.mj_name2id(self.sim.model, mujoco.mjtObj.mjOBJ_GEOM, gname)
-                if gid >= 0:
-                    own_geoms.add(gid)
-        not_own = ~np.isin(geomid, list(own_geoms))
+        not_own = self._external_hits(geomid)
 
         # Filter floor self-hits for horizontal obstacle range calculation (layers >= 4 or dist < expected floor hit)
         valid_mask = (dist >= 0.15) & (dist <= 20.0) & not_own
@@ -200,9 +216,9 @@ class SensorEmulator:
         noisy[valid_mask] = np.clip(noisy[valid_mask] + noise[valid_mask], 0.15, 20.0)
 
         # Compute floor-hit expected range per elevation to separate obstacles from flat floor
-        el_rad = np.deg2rad(np.repeat(np.array(LIDAR_ELEVATIONS_DEG), 360))
+        el_rad = self._el_rad
         sensor_h = float(origin[2])
-        expected_floor = np.where(el_rad < -0.02, sensor_h / np.maximum(np.abs(np.sin(el_rad)), 1e-3), 99.0)
+        expected_floor = np.where(el_rad < -0.02, sensor_h * self._floor_scale, 99.0)
         obstacle_mask = valid_mask & (noisy < (expected_floor - 0.10))
 
         # Smoke false returns
@@ -213,17 +229,15 @@ class SensorEmulator:
             obstacle_mask = obstacle_mask | false_hits
 
         # Check floor hazard scatter directly around forklift
-        fx, fy, _ = self.sim.forklift_pose()
+        fx, fy, _ = self.sim.forklift_pose(self.truck.index)
         hq = self.sim.hazards.query(fx + 1.2 * c, fy + 1.2 * s)
         if hq.lidar_scatter > 0.1:
             scatter_mask = (el_rad < -0.15) & (self.rng.random(nray) < 0.25 * hq.lidar_scatter)
             obstacle_mask = obstacle_mask & (~scatter_mask)
 
         # Front corridor check (within +/- 1.05 m lateral width of forklift swept envelope)
-        az_deg = np.tile(np.arange(360, dtype=np.float64), 16)
-        az_signed = ((az_deg + 180.0) % 360.0) - 180.0
-        local_x = noisy * np.cos(el_rad) * np.cos(np.deg2rad(az_signed))
-        local_y = noisy * np.cos(el_rad) * np.sin(np.deg2rad(az_signed))
+        local_x = noisy * self._ray_dirs_local[:, 0]
+        local_y = noisy * self._ray_dirs_local[:, 1]
         front_obs = obstacle_mask & (local_x > 0.2) & (np.abs(local_y) <= 0.95)
         rear_obs = obstacle_mask & (local_x < -0.2) & (np.abs(local_y) <= 0.95)
         all_obs = obstacle_mask
@@ -233,17 +247,42 @@ class SensorEmulator:
         min_rear = float(noisy[rear_obs].min()) if np.any(rear_obs) else 20.0
 
         # Compact 36-bin polar obstacle distance profile (minimum across all 16 layers)
-        polar = np.full(self._polar_bins, 20.0, dtype=np.float32)
-        for b in range(self._polar_bins):
-            lo, hi = b * 10, (b + 1) * 10
-            m = obstacle_mask & (az_deg >= lo) & (az_deg < hi)
-            if np.any(m):
-                polar[b] = float(noisy[m].min())
+        polar = np.where(obstacle_mask, noisy, 20.0).reshape(16, 36, 10).min(axis=(0, 2)).astype(np.float32)
 
         # Low-obstacle detection fraction (layers <= -13 deg detecting obstacles <= 4 m)
         low_mask = obstacle_mask & (el_rad <= np.deg2rad(-13.0)) & (noisy <= 4.0)
 
+        # The 10 Hz hall planner needs a bearing precise enough to compare
+        # successive scans. Send the nearest horizontal return per 2° sector
+        # of the front hemisphere, relative to the axle midpoint. No body IDs.
+        scan = {}
+        if self.sim.live_hall:
+            # The load can shadow most of the forward rings. A bumper scan
+            # sees feet and floor parcels under the fork carriage, never
+            # through the load. Express its returns relative to the same axle.
+            low = self._bumper_hits(rot)
+            if len(low):
+                radius = np.hypot(low[:, 0] - 0.2, low[:, 1])
+                close = radius[abs(low[:, 1]) <= 0.95]
+                if len(close):
+                    min_front = min(min_front, float(close.min()))
+                min_range = min(min_range, float(radius.min()))
+                bearing = np.rad2deg(np.arctan2(low[:, 1], low[:, 0] - 0.2)) % 360
+                np.minimum.at(polar, (bearing // 10).astype(int) % 36, radius)
+            scan["surround_mm"]=self._surround(origin,rot,noisy,obstacle_mask,low)
+            # Every guard tick still sees the full sensor and bumper returns.
+            # Only build the list of pathfinding points when the planner runs.
+            if planner_scan:
+                forward = obstacle_mask & (local_x > 0) & (noisy < 16)
+                sectors = np.where(forward, noisy, np.inf).reshape(16, 180, 2).transpose(1, 0, 2).reshape(180, 32)
+                sector = np.flatnonzero(np.isfinite(sectors.min(axis=1)))
+                beam = sectors[sector].argmin(axis=1)
+                selected = 360 * (beam // 2) + 2 * sector + beam % 2
+                points = np.column_stack((local_x[selected] + 0.20, local_y[selected]))
+                scan["scan_xy"] = np.vstack((points, low)).round(3).tolist()
+
         return {
+            **scan,
             "min_range_m": round(min_range, 4),
             "min_front_m": round(min_front, 4),
             "min_rear_m": round(min_rear, 4),
@@ -254,8 +293,80 @@ class SensorEmulator:
             "noise_samples_raw": noise[:64].tolist(),
         }
 
+    def _surround(self,origin,rot,noisy,mask,low):
+        """Near field in axle coordinates, in millimetres. Keep low, middle
+        and overhead returns at every bearing, including the rear hemisphere.
+        Only range and beam geometry leave the rig.
+        """
+        def select(ranges, directions, shape):
+            bands=ranges.reshape(shape).transpose(0,2,1,3).reshape(-1,shape[1]*shape[3])
+            col=bands.argmin(axis=1)
+            i=np.flatnonzero(bands[np.arange(len(col)),col]<=5.5)
+            j=col[i]
+            ray=((i//shape[2])*shape[1]+j//shape[3])*(shape[2]*shape[3])+(i%shape[2])*shape[3]+j%shape[3]
+            return directions[ray]*ranges[ray,None]+[.20,0,origin[2]]
+        ring=select(np.where(mask,noisy,np.inf),self._ray_dirs_local,(2,8,120,3))
+        ids=np.empty(len(self._upper_dirs),dtype=np.int32)
+        dist=np.empty(len(ids))
+        mujoco.mj_multiRay(self.sim.model,self.sim.data,origin,(self._upper_dirs@rot.T).ravel(),
+                           None,1,self._rig_id,ids,dist,None,len(ids),5.5)
+        valid=(dist>=.15)&self._external_hits(ids)
+        high=select(np.where(valid,dist+self._fixed_lidar_bias_m,np.inf),self._upper_dirs,(1,4,72,1))
+        points=[ring,high]
+        if len(low):
+            near=low[(low**2).sum(axis=1)<5.5**2]
+            points.append(np.column_stack((near,np.full(len(near),.135))))
+        return np.rint(np.vstack(points)*1000).astype(np.int32).ravel().tolist()
+
+    def _bumper_hits(self, rot):
+        origin = self.sim.data.site_xpos[self._bumper].copy()
+        n = len(self._low_dirs)
+        ids = np.empty(n, dtype=np.int32)
+        distance = np.empty(n, dtype=np.float64)
+        mujoco.mj_multiRay(
+            self.sim.model,
+            self.sim.data,
+            origin,
+            (self._low_dirs @ rot.T).ravel(),
+            None,
+            1,
+            self._rig_id,
+            ids,
+            distance,
+            None,
+            n,
+            15.0,
+        )
+        valid = (distance > 0.04) & (distance < 15.0) & self._external_hits(ids)
+        distance += self.rng.normal(self._fixed_lidar_bias_m, 0.01, size=n)
+        return self._low_dirs[valid, :2] * distance[valid, None] + [1.0, 0.0]
+
+    def _external_hits(self, geomid):
+        """Keep all other vehicles, including their forks and loads, in the scan."""
+        ignored = self._self_ids.copy()
+        x, y, yaw = self.sim.forklift_pose(self.truck.index)
+        if self.truck.carrying:
+            ignored.update(self._payload_ids)
+        if self.sim.live_hall:
+            first = self.truck.index * 2
+            sign = FACING[self.truck.index]
+            for i in (first, first + 1):
+                bx, by, _ = DOCKS[i]
+                if abs(x - bx) < 1.2 and 0 < (by - y) * sign < 4.2 and math.sin(yaw) * sign > 0.82:
+                    ignored.add(self.sim._geom_id[f"deck_{i}"])
+                    ignored.update(self._payload_ids)
+        elif (
+            not self.truck.delivered
+            and not self.sim.cfg.include_pickup_blockage
+            and abs(x - (5.0 if self.sim.cfg.mode == "warehouse60" else 4.8)) < 3.4
+        ):
+            ignored.update(self._payload_ids)
+        mask = np.ones(self.sim.model.ngeom + 1, dtype=bool)
+        mask[list(ignored)] = False
+        return mask[geomid]
+
     def _cast_ultrasound(self) -> dict[str, Any]:
-        fx, fy, yaw = self.sim.forklift_pose()
+        fx, fy, yaw = self.sim.forklift_pose(self.truck.index)
         c, s = math.cos(yaw), math.sin(yaw)
         rot = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64)
         origin = np.array([fx + 1.05 * c, fy + 1.05 * s, 0.10], dtype=np.float64)
@@ -263,37 +374,38 @@ class SensorEmulator:
         nray = world_dirs.shape[0]
         geomid = np.zeros(nray, dtype=np.int32)
         dist = np.zeros(nray, dtype=np.float64)
-        f_bid = mujoco.mj_name2id(self.sim.model, mujoco.mjtObj.mjOBJ_BODY, "forklift")
+        f_bid = self._rig_id
         mujoco.mj_multiRay(
-            self.sim.model, self.sim.data, origin, world_dirs.ravel(), None, 1, f_bid, geomid, dist, None, nray, 2.0
+            self.sim.model,
+            self.sim.data,
+            origin,
+            world_dirs.ravel(),
+            None,
+            1,
+            f_bid,
+            geomid,
+            dist,
+            None,
+            nray,
+            2.0,
         )
-        # Ignore carried cargo pallet / own geoms in ultrasound too
-        u_ignore = []
-        for gname in ("carriage_plate", "fork_tine_l", "fork_tine_r", "pickup_pad", "drop_pad", "park_pad", "slick_patch"):
-            gid = mujoco.mj_name2id(self.sim.model, mujoco.mjtObj.mjOBJ_GEOM, gname)
-            if gid >= 0:
-                u_ignore.append(gid)
-        if self.sim._carrying_pallet or (
-            not self.sim._pallet_delivered
-            and not self.sim.cfg.include_pickup_blockage
-            and abs(self.sim.forklift_pose()[0] - (5.0 if self.sim.cfg.mode == "warehouse60" else 4.8)) < 3.4
-        ):
-            for gname in ("pallet_base", "cargo_box"):
-                gid = mujoco.mj_name2id(self.sim.model, mujoco.mjtObj.mjOBJ_GEOM, gname)
-                if gid >= 0:
-                    u_ignore.append(gid)
+        not_own = self._external_hits(geomid)
         readings = []
-        for d, gid in zip(dist, geomid):
-            if 0.08 <= d <= 2.0 and int(gid) not in u_ignore:
+        for d, external in zip(dist, not_own):
+            if 0.08 <= d <= 2.0 and external:
                 readings.append(round(float(np.clip(d + self.rng.normal(0.0, 0.015), 0.08, 2.0)), 4))
             else:
                 readings.append(2.0)
         front_min = min(readings[0], readings[1], readings[7])
-        return {"ranges_m": readings, "min_range_m": round(float(min(readings)), 4), "min_front_m": round(float(front_min), 4)}
+        return {
+            "ranges_m": readings,
+            "min_range_m": round(float(min(readings)), 4),
+            "min_front_m": round(float(front_min), 4),
+        }
 
     def _sample_cameras_summary(self, light_level: float, smoke: float) -> dict[str, Any]:
         """Produce compact visual feature descriptors from 4 surround views (no truth IDs!)."""
-        fx, fy, yaw = self.sim.forklift_pose()
+        fx, fy, yaw = self.sim.forklift_pose(self.truck.index)
         view_names = ("cam_front", "cam_left", "cam_rear", "cam_right")
         views_luma: list[float] = []
         views_amber: list[float] = []
@@ -301,7 +413,7 @@ class SensorEmulator:
 
         if self._renderer is not None:
             for name in view_names:
-                self._renderer.update_scene(self.sim.data, camera=name)
+                self._renderer.update_scene(self.sim.data, camera=self.prefix + name)
                 rgb = self._renderer.render().astype(np.float32)
                 # Apply lighting, smoke veil, and camera noise
                 rgb = rgb * light_level
@@ -334,8 +446,12 @@ class SensorEmulator:
                     dist = math.hypot(dx, dy)
                     ang = ((math.atan2(dy, dx) - (yaw + v_yaw)) + math.pi) % (2 * math.pi) - math.pi
                     if dist < 9.0 and abs(ang) < math.radians(52.0):
-                        amber = float(np.clip(0.35 * (1.0 - dist / 10.0) * light_level * (1.0 - smoke), 0.0, 1.0))
-                glare = float(np.clip(hz_ahead.glare_factor * (0.8 if idx == 0 else 0.15) * light_level, 0.0, 1.0))
+                        amber = float(
+                            np.clip(0.35 * (1.0 - dist / 10.0) * light_level * (1.0 - smoke), 0.0, 1.0)
+                        )
+                glare = float(
+                    np.clip(hz_ahead.glare_factor * (0.8 if idx == 0 else 0.15) * light_level, 0.0, 1.0)
+                )
                 views_luma.append(round(float(np.clip(luma, 0.0, 255.0)), 2))
                 views_amber.append(round(amber, 4))
                 views_glare.append(round(glare, 4))
@@ -354,7 +470,9 @@ class SensorEmulator:
             "frame_token": f"f-{self._seq.get('cameras_surround', 0)}",
         }
 
-    def sample_all(self, *, faults: FaultConfig | None = None) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    def sample_all(
+        self, *, faults: FaultConfig | None = None, planner_scan: bool = True
+    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
         """Generate current SampleV1 packets and FeedbackV1 for the forklift."""
         faults = faults or FaultConfig()
         sim_ns = self.sim.sim_ns
@@ -391,20 +509,29 @@ class SensorEmulator:
             self._last_samples[stream] = pkt
             samples.append(pkt)
 
-        emit("lidar_16", 20_000_000, 15_000_000, self.cast_lidar_16(smoke=smoke))
+        emit("lidar_16", 20_000_000, 15_000_000, self.cast_lidar_16(smoke=smoke, planner_scan=planner_scan))
         emit("cameras_surround", 5_000_000, 25_000_000, self._sample_cameras_summary(light, smoke))
         emit("ultrasound", 5_000_000, 75_000_000, self._cast_ultrasound())
 
-        spd = self.sim._forklift_speed()
+        # Encoders report signed travel along the truck, including the empty return.
+        _, _, heading = self.sim.forklift_pose(self.truck.index)
+        velocity = self.sim.data.qvel
+        spd = velocity[self.sim._jnt_adr[self.prefix + "fork_x"][1]] * math.cos(heading) + velocity[
+            self.sim._jnt_adr[self.prefix + "fork_y"][1]
+        ] * math.sin(heading)
+        if not self.sim.live_hall:
+            spd = self.sim._forklift_speed()
         # Wheel slip causes encoder reading to diverge slightly from true chassis motion
-        enc_spd = spd * (1.0 + 0.35 * self.sim._last_wheel_slip) + float(self.rng.normal(0.0, 0.01))
-        ticks = int(round(enc_spd * 0.02 * 1024 / (2 * math.pi * 0.25)))
+        enc_spd = spd * (1.0 + 0.35 * self.truck.slip) + float(self.rng.normal(0.0, 0.01))
+        ticks = round(float(enc_spd) * 0.02 * 1024 / (2 * math.pi * 0.25))
         emit("encoders", 1_000_000, 5_000_000, {"left_delta_ticks": ticks, "right_delta_ticks": ticks})
 
         accel = np.array([0.0, 0.0, 9.81]) + self._imu_bias + self.rng.normal(0.0, 0.03, size=3)
         if faults.imu_shock_spike > 0.0:
             accel[0] += faults.imu_shock_spike
         gyro = self.rng.normal(0.0, 0.005, size=3)
+        if self.sim.live_hall:
+            gyro[2] += velocity[self.sim._jnt_adr[self.prefix + "fork_yaw"][1]]
         emit(
             "imu",
             1_000_000,
@@ -418,26 +545,64 @@ class SensorEmulator:
             "audio",
             20_000_000,
             10_000_000,
-            {"crunch_energy": round(float(self.sim._wheel_crunch_energy), 4), "ambient_rms": 0.04},
+            {"crunch_energy": round(float(self.truck.crunch), 4), "ambient_rms": 0.04},
         )
 
         # Close-range optical code scanner (range < 2.5 m to pickup/drop bay markers)
-        fx, fy, _ = self.sim.forklift_pose()
+        fx, fy, _ = self.sim.forklift_pose(self.truck.index)
         visible_code = None
-        if light >= 0.15 and smoke < 0.8:
-            if abs(fx - 4.8) < 2.2 and abs(fy) < 1.2:
+        if self.sim.live_hall:
+            # A downward scanner reads the printed grid ID, offsets in its
+            # own frame and skew. Darkness and smoke can erase the reading.
+            tx, ty = round(fx / 4) * 4, round(fy / 4) * 4
+            if light >= 0.18 and smoke < 0.34 and (tx, ty) in TAG_SET and math.hypot(fx - tx, fy - ty) < 2.45:
+                c, s = math.cos(heading), math.sin(heading)
+                u, v = tx - fx, ty - fy
+                emit(
+                    "close_range_scanner",
+                    5_000_000,
+                    15_000_000,
+                    {
+                        "decoded_code": f"F{tx // 4}/{ty // 4}",
+                        "checksum_ok": True,
+                        "along_m": round(u * c + v * s + self.rng.normal(0, 0.009), 3),
+                        "across_m": round(v * c - u * s + self.rng.normal(0, 0.009), 3),
+                        "skew_rad": round(math.atan2(-s, c) + self.rng.normal(0, 0.004), 4),
+                    },
+                )
+            if light >= 0.15 and smoke < 0.45:
+                for label, (bx, by, _) in zip(BAYS, DOCKS[: 2 * len(self.sim.trucks)]):
+                    if math.hypot(fx - bx, fy - by) < 2.5 and math.sin(heading) * math.copysign(1, by) > 0.85:
+                        visible_code = label
+        elif light >= 0.15 and smoke < 0.8:
+            hall = self.sim.cfg.mode == "warehouse60"
+            if abs(fx - (5.0 if hall else 4.8)) < (2.4 if hall else 2.2) and abs(fy) < 1.2:
                 visible_code = "A12"
-            elif abs(fx - 20.0) < 2.4 and abs(fy) < 1.2:
-                visible_code = "B04"
-            elif abs(fx - 5.0) < 2.4 and abs(fy) < 1.2 and self.sim.cfg.mode == "warehouse60":
-                visible_code = "A12"
-            elif abs(fx - 46.0) < 2.5 and abs(fy) < 1.2 and self.sim.cfg.mode == "warehouse60":
+            elif abs(fx - (46.0 if hall else 20.0)) < (2.5 if hall else 2.4) and abs(fy) < 1.2:
                 visible_code = "B04"
         if visible_code is not None:
-            emit("close_range_scanner", 5_000_000, 15_000_000, {"decoded_code": visible_code, "checksum_ok": True})
+            emit(
+                "close_range_scanner",
+                5_000_000,
+                15_000_000,
+                {"decoded_code": visible_code, "checksum_ok": True, **(
+                    {"label_kg": self.truck.label_kg, "lot": self.truck.lot}
+                    if visible_code == BAYS[2*self.truck.index] and self.truck.label_kg else {}
+                )},
+            )
 
         fb_seq = self._next_seq("feedback")
-        f_cmd = self.sim._active_actuation.get("forklift")
+        pressure = 3_200_000.0 if self.truck.carrying else 800_000.0
+        if self.sim.live_hall:
+            kg, pressure, rate = instruments(self.sim.data, self.sim._jnt_adr[self.prefix+"mast_lift"][1],
+                                             4*self.truck.index + 3)
+            emit("mast_load", 5_000_000, 5_000_000, {"supported_kg": kg, "velocity_mps": rate})
+        f_cmd = self.sim._active_actuation.get(self.truck.role)
+        mast = (
+            self.sim.data.joint(self.prefix + "mast_lift").qpos[0]
+            if self.sim.live_hall
+            else self.sim.data.ctrl[3]
+        )
         feedback = {
             "version": "v1",
             "type": "FeedbackV1",
@@ -449,10 +614,10 @@ class SensorEmulator:
             "imu_accel_mps2": [round(float(x), 4) for x in accel],
             "imu_gyro_rps": [round(float(x), 4) for x in gyro],
             "brake_active": bool(f_cmd is None or f_cmd["brake_demand"] >= 0.99),
-            "last_accepted_cmd_seq": int(self.sim._last_cmd_seq["forklift"]),
-            "fork_height_m": round(float(self.sim.data.ctrl[3]), 4),
+            "last_accepted_cmd_seq": int(self.sim._last_cmd_seq[self.truck.role]),
+            "fork_height_m": round(max(0.0, float(mast)), 4),
             "mast_tilt_rad": 0.0,
-            "clamp_closed_frac": 0.9 if self.sim._carrying_pallet else 0.0,
-            "hydraulic_pressure_pa": 3_200_000.0 if self.sim._carrying_pallet else 800_000.0,
+            "clamp_closed_frac": 0.9 if self.truck.carrying else 0.0,
+            "hydraulic_pressure_pa": pressure,
         }
         return samples, feedback

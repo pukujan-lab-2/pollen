@@ -1,12 +1,10 @@
-import {viewerCard,parcelTaps} from './parcel-view.js';
-import {playLabel} from './play.mjs';
 import {gestures} from './camera.js';
 import {T,V,pi,group,box,cyl,bar,ball,ring,mark,point,aura,batch,rooms,chrome,white,dark} from '../src/kit.js';
 import {floor,room,garden,grow,trainer,island,closet,tuft} from '../src/world.js';
 import {rover} from '../src/robot.js';
 import {workshop} from './workshop.js';
-import {dockingPoint} from './fulfillment.mjs';
-import {warehouseScene,offset,backshift} from './warehouse.js';
+import {warehouseFloor} from './warehouse-floor.js';
+import {warehouseScene} from './warehouse.js';
 import {colors,parts} from './grid.mjs';
 
 const keys=['','seed','train','grow','vision'],mint='!#67ffd6',blue='!#67daff';
@@ -122,9 +120,7 @@ export function view(motion,sound){
   grid.material.opacity=.19;grid.material.transparent=true;grid.material.depthWrite=false;grid.position.y=-1.84;scene.add(grid);
   aura(scene,0,-1.73,0,39,31,'#031024',.95);aura(scene,-.4,-1.71,0,34,29,'#1c84ac',.23);aura(scene,1,-1.63,1,31,27,'#000000',.95);
   const pads=studio(scene),bot=rover(scene);bot.scale.setScalar(1.05);bot.position.set(-6,.32,5);
-  const parcels=[],inspect=viewerCard();
-  const equipment=warehouseScene(scene,bot,parcels),assemble=workshop(scene,bot,pads);
-  parcelTaps(canvas,parcels,()=>({camera,rect:canvas.getBoundingClientRect()}),(parcel,kind,warning)=>inspect(parcel,false,warning));
+  const floorView=warehouseFloor(scene),equipment=warehouseScene(scene,bot),assemble=workshop(scene,bot,pads);
   bot.traverse(o=>{o.castShadow=false});
   point(bot,0,.52,0,'#35efb9',2.3,2.25);
   const alert=point(scene,6.5,2.9,-4.8,'#ff642c',0,6);
@@ -178,45 +174,27 @@ export function view(motion,sound){
     }
     const now=pose.now;
     assemble(s,now);
-    const {truck,demo,yellow,demoCart,cart}=equipment(s,now);
-    const dispatch=follow&&!pan&&operating&&truck&&truck.phase!=='ready';
+    equipment(s,now);
+    const motors=floorView(t);
     const r=s.run;
     alert.intensity=r?.scene&&r.healed==null?12+Math.sin(now*5)*8:0;
     const f=first?1:1-Math.exp(-dt/175);
     const printing=follow&&!pan&&s.room===1&&!s.move&&s.print;
     yaw+=(desired-(printing?.72:0)-yaw)*(first?1:1-Math.exp(-dt/(printing?370:210)));
-    pitch+=(clamp(elevation+(dispatch?.19:0),.23,1.4)-pitch)*f;
+    pitch+=(clamp(elevation,.23,1.4)-pitch)*f;
     const room=rooms[keys[mode]],warehouse=mode===5,lobby=mode===6,supply=mode===2;
     const target=pan??(follow?bot.position.clone().add(V(0,1.75,0)):warehouse?V(0,.83,-22.35):lobby?V(0,.81,.12):supply?V(-6.46,1.47,-4.31):room?V(room.x,1.18,room.z):V(13.4*Math.sin(yaw)*Math.cos(yaw),.27,-10.7));
-    const meter=$('forkMeter'),q=s.lift?.trial;
-    if(dispatch){
-      const twin=q&&truck.phase==='forecast';
-      const p=twin?dockingPoint(s.lift.bay,q,q.predicted):truck;
-      target.set(p.x+(twin?-offset:offset),1,p.z+backshift-.45);
-      if(q){
-        const read=vals=>vals.map((v,i)=>'XYZ'[i]+' '+v.toFixed(1)).join('   ');
-        const status=truck.play&&playLabel(truck.play);
-        const line=truck.play?.recovery?status:truck.walk?.reason==='ball'?'Braking for the ball':status?status:truck.walk?.rate===0?'Waiting for the inspector':truck.walk?.rate<1?'Slowing for the crossing':'JEPA    '+read(q.predicted)+' cm'+(q.actual?'\nActual  '+read(q.actual)+' cm':'')+
-          (truck.phase==='impact'?'\nImpact · cooling '+Math.ceil(truck.remaining)+'s':q.actual?'\nError '+q.error.toFixed(1)+' cm':'');
-        if(meter.textContent!==line)meter.textContent=line;
-      }
-    }
-    meter.hidden=!dispatch||!q||!dock.hidden||!$('introTour').hidden;
-
     const benchShot=follow&&!pan&&s.room===1&&!s.move&&(s.print||s.hand?.pickedAt!=null||s.hand?.dropAt!=null);
     if(benchShot)target.set(s.stage==='discard'?4.04:5.93,1.51,4.35);
-    look.lerp(target,first?1:pan?1-Math.exp(-dt/37):follow?1-Math.exp(-dt/(dispatch?195:benchShot?185:103)):f);
-    const scale=Math.min(span/(supply?5.85:warehouse?41:dispatch?mobile?5.8:10.3:follow?(mobile?5.35:10):focus?10.8:mobile?42.4:41.3),vertical/(supply?4.9:warehouse?18.2:dispatch?9.3:follow?7.45:focus?8.4:mobile?37:36));
+    look.lerp(target,first?1:pan?1-Math.exp(-dt/37):follow?1-Math.exp(-dt/(benchShot?185:103)):f);
+    const scale=Math.min(span/(supply?5.85:warehouse?34:follow?(mobile?5.35:10):focus?10.8:mobile?42.4:41.3),vertical/(supply?4.9:warehouse?20:follow?7.45:focus?8.4:mobile?37:36));
     const targetDist=h/(2*Math.max(1,scale)*Math.tan(13*pi/180))/zoom;
     dist+=(targetDist-dist)*f;
     camera.position.setFromSphericalCoords(dist,pi/2-pitch,yaw).add(look);
     viewX+=((w-span)/2-viewX)*f;viewY+=((bottom-top)/2-viewY)*f;
     panScale=2*dist*Math.tan(13*pi/180)/h;
     camera.lookAt(look);camera.setViewOffset(w,h,viewX,viewY,w,h);camera.updateMatrixWorld();
-    sound(t,camera,[
-      {id:'blue',pose:demo,x:-offset,z:backshift,cart:demoCart},
-      {id:'yellow',pose:yellow??truck,x:offset,z:backshift,cart}
-    ],pose,span/w);
+    sound(t,camera,motors??[],pose,span/w);
     const [bx,by]=coords(bot.position.clone().add(V(0,s.hand?.tool?2.47:1.84,0)));
     const bW=bubble.offsetWidth,bH=bubble.offsetHeight;
     // Leave the warehouse controls and the forklift visible while Pip talks.
@@ -268,10 +246,11 @@ export function view(motion,sound){
         ty=Math.max(top+25,rect.top-31);
       toggle.style.left=tx+'px';toggle.style.top=ty+'px';
     }
-    const [sx,sy]=coords(V(-offset,5.82,-26.42+backshift)),pin=$('simPin');
-    const tag=demo?.phase==='impact'?'Rack hit':demo?.phase==='return'?'Backing out':
-      demo?.phase==='ready'?'Parked':s.simulation?.stress?'Stress test':'Delivery';
-    if(pin.lastChild.nodeValue!=='JEPA · '+tag)pin.lastChild.nodeValue='JEPA · '+tag;
+    const [sx,sy]=coords(V(0,2.6,-30)),pin=$('simPin');
+    const tag=!motors?'Warehouse offline':s.lift?.truck?'Truck '+s.lift.truck+' · '+s.lift.part:'3 trucks · Live';
+    if(pin.lastChild.nodeValue!==tag)pin.lastChild.nodeValue=tag;
+    const href=s.lift?.truck?'/forklift#pip':'/forklift';
+    if(pin.getAttribute('href')!==href)pin.href=href;
     pin.hidden=sx<44||sx>span-44||sy<top-25||sy>h-bottom-2||(!dock.hidden&&mobile);
     if(!pin.hidden){
       pin.style.left=sx+'px';pin.style.top=Math.max(top+16,sy-44)+'px';

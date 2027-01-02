@@ -10,11 +10,11 @@ const limit=(x,a,b)=>Math.max(a,Math.min(x,b));
 
 // The labels project the 3D meshes for viewers only. They do not generate
 // model observations. The minimap stays north-up as the selected camera turns.
-export function truckHUD(objects){
+export function truckHUD(objects,{drawMap,keepCabClear=false}={}){
   const canvas=$('miniMap'),ctx=canvas.getContext('2d'),panel=$('objectBoxes');
   const tags=objects.map(o=>{
     const el=document.createElement('div'),label=document.createElement('span');
-    el.className='objectMark';el.style.setProperty('--hue',colors[o.kind]);
+    el.className='objectMark';el.dataset.kind=o.kind;el.style.setProperty('--hue',o.color??colors[o.kind]);
     el.append(label);panel.append(el);return {el,label};
   });
   function minimap(p,row,direction,angle){
@@ -64,12 +64,19 @@ export function truckHUD(objects){
   return (camera,rect,pose,row,direction,enabled,pick)=>{
     const {width:w,height:h}=rect;
     const half=Math.atan(Math.tan((camera.fov??0)*pi/360)*w/h);
-    minimap(pose,row,direction,half);
+    if(drawMap)drawMap(ctx,pose,direction,half);
+    else minimap(pose,row,direction,half);
     panel.hidden=!enabled;if(!enabled)return;
     screen.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     const compact=w<530;
     const focusBox=pose.signal&&['retrieve','scan'].includes(pose.signal.task.kind)?pose.signal.task.i:pick;
     const occupied=[];
+    // Leave the truck visible when a pedestrian or load is next to the cab.
+    let cab;
+    if(keepCabClear&&direction==null){
+      point.set(pose.x,1,pose.z).project(camera);
+      cab={x:(point.x+1)*w/2,y:(1-point.y)*h/2,r:1.38*h/(rect.worldHeight??(camera.top-camera.bottom))};
+    }
     if(pose.signal&&pose.signal.path.length&&!pose.signal.settled){
       for(const q of pose.signal.path){
         point.set(q.x,q.y+.08,q.z).project(camera);
@@ -86,7 +93,7 @@ export function truckHUD(objects){
       const skipLabel=compact&&(kind==='box'&&o.index!==focusBox&&!shortCode||kind==='rack'||kind==='worker'&&pose.signal)||
         kind==='worker'&&(pose.walk?.people?.length??1)>1&&o.index!==pose.play?.worker.id;
       const targetBay=pose.signal?'ABCD'[kind==='load'?pose.load?.bay:pose.signal.task.bay]:row.bay;
-      if(!node.visible||pose.signal&&kind==='rack'&&pose.signal.task.kind==='retrieve'||o.bay&&o.bay!==targetBay||kind==='load'&&!loaded||
+      if(!node.visible||o.maxRange&&Math.hypot(pose.x-node.position.x,pose.z-node.position.z)>o.maxRange||pose.signal&&kind==='rack'&&pose.signal.task.kind==='retrieve'||o.bay&&o.bay!==targetBay||kind==='load'&&!loaded||
           kind==='rack'&&(loaded||['belt','ready','park','lower'].includes(pose.phase))){
         el.hidden=true;continue;
       }
@@ -111,12 +118,13 @@ export function truckHUD(objects){
       const cargo=node.userData.parcel;
       const text=shortCode?codeName(scan):kind==='load'&&cargo?parts[cargo.bay]+' · '+Math.round(cargo.height*100)+' cm':
         pose.signal&&kind==='box'?(scan?codeName(scan)+' · '+parts[scan.bay]:'?? · '+distance.toFixed(1)+' m'):
-        o.name+' · '+(kind==='load'?Math.round(pose.h*100)+' cm up':distance.toFixed(1)+' m');
+        o.name+' · '+(kind==='load'?Math.round((pose.heightMeters??pose.h)*100)+' cm up':distance.toFixed(1)+' m');
       if(label.textContent!==text)label.textContent=text;
       const lw=shortCode?36:Math.max(w<500?92:108,text.length*(w<500?6.3:7.5)+15);
       const left=limit((l+r-lw)/2,6,w-lw-6);
       const positions=node.userData.warning?[b+3,t+3]:[t-21,b+3,t+3];
       const top=positions.find(v=>v>=(h<395?39:w<640?84:52)&&v<h-40&&
+        !(cab&&Math.abs(left+lw/2-cab.x)<cab.r+lw/2&&Math.abs(v+9-cab.y)<cab.r+9)&&
         !(v>h-150&&left+lw>w-154)&&!occupied.some(a=>Math.abs(a.left-left)<lw&&Math.abs(a.top-v)<22));
       label.hidden=top==null;
       if(top!=null){

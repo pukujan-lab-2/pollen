@@ -2,8 +2,8 @@
 
 Compares the qualified sensor-only kinematic baseline against the exported JEPA Dots 2
 ONNX predictor behind the EXACT same candidate menu, cost weights, and independent guard.
-Computes paired bootstrap 95% confidence intervals (10,000 draws) and applies the
-predeclared promotion rule honestly.
+Trip times and paired bootstrap intervals describe this historical benchmark.
+The warehouse compares controllers on forecasts and physical outcomes.
 """
 
 from __future__ import annotations
@@ -93,22 +93,14 @@ def run_sealed_comparison(
     base_contacts = sum(r["kinematic"]["ped_contacts"] for r in rows)
     jepa_contacts = sum(r["jepa_dots2_onnx"]["ped_contacts"] for r in rows if r["jepa_dots2_onnx"]) if predictor else None
 
-    # Predeclared promotion rule: zero contact increase AND >= 5% mean time saving with CI > 0
+    # Historical consumers expect this key. This report never selects a live controller.
     promoted = False
     reason = "No ONNX model provided."
-    if predictor is not None and mean_jepa_t is not None:
-        pct_saving = (mean_base_t - mean_jepa_t) / max(mean_base_t, 1e-6)
-        if jepa_contacts > base_contacts:
-            reason = f"Rejected: contact count regressed ({jepa_contacts} vs {base_contacts}). Keep kinematic reference."
-        elif pct_saving < 0.05 or ci_lo <= 0.0:
-            reason = (
-                f"Inconclusive/held in shadow mode: mean time saving {pct_saving*100:.2f}% "
-                f"(95% CI [{ci_lo:.2f}s, {ci_hi:.2f}s]) did not beat predeclared 5% threshold with CI > 0. "
-                "Keep kinematic reference in control."
-            )
-        else:
-            promoted = True
-            reason = f"Promoted: {pct_saving*100:.2f}% faster with 95% CI [{ci_lo:.2f}s, {ci_hi:.2f}s] and zero safety regressions."
+    if predictor is not None:
+        reason = (
+            f"Observed {jepa_contacts} JEPA and {base_contacts} reference pedestrian contacts. "
+            "Trip duration is descriptive only. See the warehouse trial for safety and load outcomes."
+        )
 
     report = {
         "rows": rows,

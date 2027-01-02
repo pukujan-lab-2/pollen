@@ -178,8 +178,11 @@ import {doors,hallway,distance,equal,formula} from './grid.mjs';
 import {bays,liftPose,pickup,aisle,beltZ,hatchZ,shelfZ} from './fulfillment.mjs';
 
 function atStation(s,index){s.room=index;s.pos=doors[index];s.move=null}
+// Keep the retired route and checkpoint regression fixtures independent
+// of the connected warehouse. New greenhouse runs default to the fleet.
+function legacyLab(){return {...initial(),fleet:false}}
 function shortage(part='Copper'){
-  const s=initial();s.stock[part]=0;start(s,{...options,custom:[part]});
+  const s=legacyLab();s.stock[part]=0;start(s,{...options,custom:[part]});
   for(let i=0;i<1800;i++){
     if(s.job?.type==='dispatch')return s;
     if(s.job)advance(s);else tick(s,.05);
@@ -295,8 +298,9 @@ test('unload a partial backpack first, then restock multiple empty shelves one b
   const s=initial();s.stock.Amber=s.stock.Quartz=0;start(s,{...options,custom:parts});
   const seen=[];
   for(let i=0;s.run&&i<3600;i++){
-    if(s.job?.type==='dispatch'){
-      seen.push(promptFor(s).target);assert(!s.gear&&!s.hand);
+    if(s.lift?.order&&!s.lift.receipt){
+      seen.push(s.lift.part);assert(!s.gear&&!s.hand);
+      updateShipment(s,receipt(s.lift));
       assert(s.bench.includes('Copper'));
     }
     if(s.job)advance(s);else tick(s,.05);
@@ -324,6 +328,7 @@ test('Pip can choose to replenish a used box with no shortage and store its own 
   assert.throws(()=>accept(s,{result:{restock:['Amber','Amber'],say:'Two',note:'Over capacity'}}));
   accept(s,{result:{restock:['Amber'],say:'Stock up.',note:'Keep amber on hand.'}});
   for(let i=0;i<4000&&s.run;i++){
+    if(s.lift?.order&&!s.lift.receipt)updateShipment(s,receipt(s.lift));
     if(s.job)advance(s);else tick(s,.05);
   }
   assert.equal(s.stock.Amber,10);assert.equal(s.gear,null);assert.equal(s.room,4);
@@ -518,7 +523,7 @@ test('three recent public lines retain failure, frustration and recovery express
 });
 test('empty shelves and the rotating recipe can recover across several hour boundaries',()=>{
   for(const minute of [0,15,30,48,59.95,127,287,478]){
-    const s=initial();s.now+=minute;
+    const s=legacyLab();s.now+=minute;
     for(const part of parts)s.stock[part]=0;
     start(s,options);
     for(let i=0;s.run&&i<2400;i++){
@@ -605,7 +610,7 @@ test('client effects are compact mono buffers with energy, headroom and no audio
   assert(bank.hello&&bank.mail);
 });
 test('Pip has distinct sounds for loading, printing, recycling, forklift operation and docking',()=>{
-  const s=initial();s.stock.Quartz=0;
+  const s=legacyLab();s.stock.Quartz=0;
   const cues=[],motors=new Set();
   let i=0;
   const state=()=>({...structuredClone(publicState(s)),frame:i,received:i*100});
@@ -1111,4 +1116,78 @@ test('a blocked truck cannot jump to alignment or the belt',()=>{
     if(stop)assert.deepEqual([p.phase,p.x,p.z],['blocked',stop.x,stop.z]);
   }
   assert(stop);
+});
+
+import {connectWarehouse,updateShipment} from './world.mjs';
+import {dispatcher} from './fleet.mjs';
+
+function fleetShortage(part){
+  const s=initial();
+  assert(s.fleet);
+  s.stock[part]=0;
+  start(s,{...options,custom:[part]});
+  for(let i=0;i<1800&&!s.lift;i++){
+    assert.notEqual(s.job?.type,'dispatch');
+    if(s.job)advance(s);else tick(s,.05);
+  }
+  assert.equal(s.room,5);assert.equal(s.lift.phase,'queued');
+  return s;
+}
+function receipt({order,part}){
+  return {order,part,run:'shift',phase:'ready',truck:3,lot:2,pickup:'E02',drop:'F10',attempts:2,
+    requested:0,picked:20e9,received:90e9,cleared:94e9};
+}
+test('Pip only opens the hatch for the matching physical receipt, then deposits once',()=>{
+  for(const part of parts){
+    let s=fleetShortage(part);
+    const ticket=receipt(s.lift);
+    for(const patch of [{order:'another'}, {part:'Unknown'}, {lot:0}, {received:null}, {cleared:1}, {drop:'B04'}]){
+      updateShipment(s,{...ticket,...patch});
+      tick(s,3);
+      assert(!s.hand&&!s.move);assert.equal(s.stock[part],0);
+      assert(!s.lift.receipt);
+    }
+    updateShipment(s,{...ticket,phase:'carrying'});
+    tick(s,7);assert.equal(s.lift.phase,'carrying');
+    updateShipment(s,{...ticket,phase:'unloading'});
+    tick(s,7);assert.equal(s.lift.phase,'unloading');assert.equal(s.stock[part],0);
+    assert(updateShipment(s,ticket));
+    assert.equal(s.lift.phase,'belt');
+    s=upgrade(JSON.parse(JSON.stringify(s)));connectWarehouse(s);
+    assert(!updateShipment(s,ticket));
+    let collected=false;
+    for(let t=0;t<250&&!s.stock[part];t++){
+      tick(s,.05);
+      if(s.hand?.box){assert.equal(s.hand.order,ticket.order);assert.equal(s.stock[part],0);collected=true}
+    }
+    assert(collected);assert.equal(s.room,2);assert.equal(s.stock[part],1);
+    assert.equal(s.run.dispatches.length,1);
+    assert.equal(s.run.deposits.length,1);
+    assert.equal(s.run.deposits[0].order,ticket.order);
+    assert(!updateShipment(s,ticket));assert.equal(s.stock[part],1);
+  }
+});
+test('a lost warehouse connection retries the same order and never credits time alone',async t=>{
+  const s=fleetShortage('Quartz'),order=s.lift.order;
+  let attempts=0;
+  t.mock.method(globalThis,'fetch',async(url,{body})=>{
+    assert.equal(url.pathname,'/internal/supply');
+    assert.deepEqual(JSON.parse(body),{order,part:'Quartz'});
+    if(!attempts++)throw Error('down');
+    return Response.json(receipt(s.lift));
+  });
+  const poll=()=>dispatcher('http://localhost',s,()=>{},()=>{});
+  await poll()();
+  assert.equal(s.lift.phase,'offline');
+  tick(s,350);
+  assert(!s.hand&&!s.move);assert.equal(s.stock.Quartz,0);
+  await poll()();assert.equal(s.lift.phase,'belt');
+  await poll()();assert.equal(attempts,2);
+});
+test('migrating an old dispatch requests a new pallet without crediting the demo',()=>{
+  const s=shortage();
+  advance(s);assert(s.lift.trial);
+  connectWarehouse(s);
+  tick(s,2);assert(s.lift.order);assert(!s.lift.trial);
+  assert.equal(s.stock.Copper,0);assert.equal(s.lift.part,'Copper');
 });

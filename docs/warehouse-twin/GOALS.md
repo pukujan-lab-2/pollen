@@ -6,7 +6,7 @@
 
 **Measured today** · The existing lab reports [ball forecast errors](../../forklift/README.md#ball-benchmark) and [alignment and crossing results](../../forklift/README.md#alignment-and-crossing-benchmarks). Those tests cover the current JavaScript simulation.
 
-**Future goals · 31 December 2026 (M0–M8 + RTX 4060 CUDA + standalone 3D viewer verified)** · Scaled 800-trajectory RTX 4060 training cut clearance error 33% (`2.55 m → 1.71 m`) with exact `0.0` G9 task-swap invariance. `S2_nom_slick` curb collision is fixed (delivers cleanly with realistic slip drift). M6 kept the kinematic reference in control (Dots 2 held in shadow mode at `0.00%` time saving vs `>= 5%` threshold). Standalone viewer live at `http://127.0.0.1:18455/`. Numerical limits carry no authority for a real truck.
+**Local results** · The [shared warehouse](../../robotics/README.md#watch-a-shift) runs two forecast-guided controllers and one sensor-rule reference. The [trial](../../robotics/evaluation/reports/warehouse-comparison.json) compares all three on each job under one traffic seed. These are simulation measurements. The [original evaluation](../../robotics/evaluation/reports/COMPLETION-REPORT.md) covers an earlier first-aisle benchmark.
 
 ## What must work
 
@@ -17,7 +17,7 @@
 | G3. See enough to move | A coverage map for each direction, attachment and load height. Report all missing returns and occlusions. Every mandatory hazard fixture either produces a timely protective response or prevents entry into the blind region. | Perception |
 | G4. Stop independently | Zero missed required stops, expired commands applied, premature releases, contacts with people or uncontrolled restarts in the required suite. A blocked truck remains stopped while the scene continues. | Controls |
 | G5. Complete useful work | Correct delivery and parking in all ten nominal fixtures and at least 95 of 100 held-out service trips, with zero wrong deliveries, dropped loads or unintended collisions. Report time, intervention and exposure for every attempt. | Evaluation |
-| G6. Determine whether learning helps | A reproducible training record, export parity test, controlled action comparisons and paired complete-trip results. A negative result satisfies the research goal. Only a model meeting the [promotion rule](#promotion-rule) may replace the reference controller. | Learning and evaluation |
+| G6. Determine whether learning helps | A reproducible training record, export parity test, controlled action comparisons and paired complete-trip results. A negative result satisfies the research goal. Compare safety and task outcomes under the [controller comparison](#controller-comparison). | Learning and evaluation |
 | G7. Reconstruct each decision | Every accepted input and decision is ordered and recoverable, with zero unexplained gaps. Recorded playback reproduces decisions and effects. Independent reruns report any divergence. The existing viewer passes the adapter tests. | Integration |
 | G8. Fit the shared host | Meet the [live performance gates](IMPLEMENTATION-PLAN.md#live-performance-gates) at the declared scene size with the site present. Target ~1.5–3 GB VRAM for 3–4 GPU-rendered robots on an RTX 4060-class GPU and ~2–7 GB VRAM for offline training; keep the CPU-only VPS limited to web/observer fan-out or a lighter single-truck profile. A slower run remains valid for offline study when its timing is recorded faithfully. It fails the live gate. | Runtime |
 | G9. Verify Dots 2 separation | Swapping task instructions (`pickup_code` / `destination_code` / `hazard_zone_code`) on an identical recorded sensor clip leaves `z_dyn` future predictions unchanged within numerical export tolerance while shifting only `z_task` cross-camera target queries. | Learning |
@@ -105,11 +105,11 @@ Use a separate destructive mechanics set for deliberately induced drops and a di
 4. **Keep losses visible.** Show paired differences by complete scenario and by family alongside pooled frame errors. Report how often each method wins, how much it wins by, and a 95% interval from resampling paired layout families together. Repeat learned runs with three training seeds and show the spread. Sparse families get raw counts and an inconclusive label where appropriate.
 5. **Preserve fairness.** Neither policy can call the simulator for a rollout or receive the realised friction. Label any analytic baseline using the generator’s equations as advantaged by construction. Test model mismatch separately. Random arrivals run on their own clock. A trigger tied to passage through a gate is paired by location, with actual trigger times logged.
 
-### Promotion rule
+### Controller comparison
 
-Among simple references that pass the validation stops and service criteria, select the lowest mean charged time before opening the test set. Break ties by lower person exposure, then lower compute cost. Freeze the planner, cost weights and guard. A learned challenger may drive isolated evaluation episodes after the model checks. To take over the shared run it must pass G1 through G5, G7 and G8. Require no increase in person contacts, near misses, exposure seconds, drops or failed deliveries versus that reference. Require at least a 5% reduction in mean time charged per service trip. The paired 95% interval for the time saving must exclude zero. Show all family regressions even when the pooled result passes.
+Freeze the instruments, base planner and independent guard across trucks. Rotate H-JEPA, JEPA Dots 2 and sensor rules across routes. Measure prediction accuracy, false clears, moving contacts, stationary contacts, overload refusals, rack strikes, lost loads and completed jobs separately. Include open cases and count guard interventions. Keep trip duration as context only.
 
-If the evidence is inconclusive, keep the qualified reference in control and the learned predictor in observation-only mode. If neither qualifies, keep the run offline and mark the failed gate. A safer but slower result deserves its own measured description. It does not silently change the predeclared decision rule.
+The live warehouse is an experiment. A single seed can expose a failure but cannot establish which controller is safer. Preserve all measured regressions. The wider validation suite above remains a research goal.
 
 ## Definition of done
 

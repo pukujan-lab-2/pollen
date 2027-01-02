@@ -1,0 +1,54 @@
+{
+  "scope": "Synthetic point histories. Constant target velocity with a lagged turning and lifting truck. No warehouse observations.",
+  "horizons_s": [
+    0.25,
+    0.5,
+    1.0,
+    2.0
+  ],
+  "train_prefixes": 3600,
+  "validation_prefixes": 650,
+  "branches": 3,
+  "h_jepa": {
+    "mean_xy_error_m": [
+      0.020403381437063217,
+      0.02668723836541176,
+      0.04544946178793907,
+      0.09927474707365036
+    ],
+    "swapped_commands_xy_error_m": [
+      0.07306241989135742,
+      0.18037401139736176,
+      0.4225412607192993,
+      1.024329423904419
+    ],
+    "mean_lift_error_m": [
+      0.0044431923888623714,
+      0.004838569089770317,
+      0.005527367349714041,
+      0.008485240861773491
+    ],
+    "onnx_parity": true
+  },
+  "jepa_dots2": {
+    "mean_xy_error_m": [
+      0.021799903362989426,
+      0.02786238305270672,
+      0.04600673168897629,
+      0.09825146943330765
+    ],
+    "swapped_commands_xy_error_m": [
+      0.07338666915893555,
+      0.18019947409629822,
+      0.42343011498451233,
+      1.0213102102279663
+    ],
+    "mean_lift_error_m": [
+      0.005319269839674234,
+      0.005095686763525009,
+      0.005753963254392147,
+      0.008456265553832054
+    ],
+    "onnx_parity": true
+  }
+}

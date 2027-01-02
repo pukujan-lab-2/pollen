@@ -8,8 +8,8 @@ The [private Pollen repository](https://github.com/pukujan-lab-2/pollen/tree/mai
 
 1. Komodo’s `pollen-deploy-on-push` runs on a schedule, at second 19 of every third minute. It pulls the private `main` checkout into `/home/ubuntu/apps/pollen` on the VPS, cloning if needed.
 2. If the running `web` image already matches the commit, Komodo skips deployment. A missing or different tag triggers the `pollen` stack. A documentation commit can therefore trigger a build too.
-3. The stack calls [autodeploy.sh](vps/autodeploy.sh) from this directory. It takes an exclusive lock, checks the host-managed runtime configuration and builds `pollen:<first 12 characters of HEAD>`.
-4. The Node 24 Alpine build installs locked dependencies, runs `node --test caretaker/test.mjs` and [bundles the client](build-client.mjs). Only a successful build replaces `deploy/.env` with the new `TAG` value.
+3. The stack calls [autodeploy.sh](vps/autodeploy.sh) from this directory. It takes an exclusive lock, checks the host-managed runtime configuration and builds `pollen` and `pollen-warehouse` with the first 12 characters of HEAD as their shared tag.
+4. The Node 24 Alpine build installs locked dependencies, runs `node --test caretaker/test.mjs` and [bundles the client](build-client.mjs). The [warehouse build](../robotics/Dockerfile) bundles the truck camera, checks the six ONNX files and steps the simulation. Only two successful builds replace `deploy/.env` with the new `TAG` value.
 5. Compose runs the selected image as `pollen-web`. The edge routes the public HTTPS host to `pollen-web:8080`. Server-sent events must pass through without buffering.
 
 ## Check changes locally
@@ -49,7 +49,9 @@ Expect a matching tag, `healthy` and `{"ok":true}`. The health endpoint proves t
 
 ## State and rollback
 
-A single non-root Node process owns the shared world. Compose sets a 256 MiB limit and read-only filesystem. The writable `pollen-public-state` volume mounts at `/lab/caretaker/.state`. Preserve it across releases. The hosted lab skips the Mac’s Octo sync and private checkpoint.
+The warehouse runs on a private Compose network behind the web service. Its 768 MiB memory limit and 1.5 CPU limit are separate from the web service. Contact logs use `pollen-warehouse-incidents`. The warehouse restarts with a fresh shift. The greenhouse resubmits open tickets and keeps completed receipts. This configuration does not mount local Octo credentials or export hosted telemetry to DuckLake.
+
+A single non-root Node process owns the greenhouse. Compose sets a 256 MiB limit and read-only filesystem. The writable `pollen-public-state` volume mounts at `/lab/caretaker/.state`. Preserve it across releases. The hosted lab skips the Mac’s Octo sync and private checkpoint.
 
 `/home/ubuntu/apps/pollen.env` supplies `INFERHUB_API_KEY`. The fallback gateway uses the private model network. The generated Compose tag file is separate from that runtime file.
 

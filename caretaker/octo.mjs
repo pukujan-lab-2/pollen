@@ -2,10 +2,24 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {homedir,tmpdir} from 'node:os';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 const exec=promisify(execFile);
-const root='https://octodb.design-bakery.com/api/workspaces/7e41e334-28ab-410a-b7da-88c13524df5b';
+// Share the warehouse's configured workspace. Keep historical ledgers in
+// place and never attempt to open the owner's files in the hosted service.
+function workspace(){
+  let id=process.env.POLLEN_OCTO_WORKSPACE;
+  if(!id){
+    try{id=readFileSync(join(homedir(),'.config/octo/pollen-workspace'),'utf8').trim()}
+    catch(e){if(e.code!=='ENOENT')throw e}
+  }
+  if(id==null)return '7e41e334-28ab-410a-b7da-88c13524df5b';
+  if(!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id))throw Error('Invalid Pollen workspace');
+  return id;
+}
 async function post(path,body){
+  if(process.env.POLLEN_PUBLIC_ORIGIN)throw Error('Private ledger disabled on public service');
+  const root='https://octodb.design-bakery.com/api/workspaces/'+workspace();
   const dir=await mkdtemp(join(tmpdir(),'pollen-'));
   try{
     const file=join(dir,'payload');
@@ -66,7 +80,7 @@ export async function publish(q,save){
       ['Shelf impacts',r.collisions,'Simulated collisions before pickup'],
       ['Collision free',Number(r.collisions===0),'No shelf collisions in this run']
     ]:[]),
-    ...(r.dispatches?[['Forklift cycles',r.dispatches.length,'Boxes collected after parking the forklift']]:[]),
+    ...(r.dispatches?[['Forklift cycles',r.dispatches.filter(d=>d.collected!=null).length,'Confirmed boxes collected at the pickup hatch']]:[]),
     ...(r.deposits?[
       ['Resupply trips',r.deposits.length,'Boxes delivered to the supply room'],
       ['Shortages',r.shortages.length,'Fetches blocked by a depleted box'],

@@ -1,0 +1,110 @@
+<section class="trialData" id="contactReport" hidden>
+  <div><h3 id="lastContact"></h3><a href="/api/failures" download="pollen-contacts.json" id="downloadContacts">Save log</a></div>
+  <p id="contactInfo"></p>
+  <details>
+    <summary>Before contact</summary>
+    <p id="contactScan"></p>
+    <p id="contactForecast"></p>
+  </details>
+  <p id="saveWarning" hidden>Couldn’t save to disk. Download the log here.</p>
+</section>
+<section class="trialData">
+  <h3 id="truckName"></h3>
+  <p id="reason"></p>
+  <div><span>Controller</span><b id="controllerName"></b></div>
+  <div><span>360° gap</span><b id="surroundGap">—</b></div>
+  <p id="recentNear" hidden></p>
+  <details id="choiceReport">
+    <summary>Decision and load</summary>
+    <dl id="currentDecision"></dl>
+    <p id="lastPickup"></p>
+    <p id="lastRefusal"></p>
+    <p id="choiceReason"></p>
+    <table id="options" hidden>
+      <thead><tr><th>Option</th><th>360° gap</th><th>Front</th><th>MPa</th><th>Turn</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p id="choiceContext"></p>
+  </details>
+</section>
+<details class="trialData" id="policyScores" open>
+  <summary>Compare controllers</summary>
+  <div id="scopeButtons" hidden>
+    <button id="currentShift" type="button" aria-pressed="true">Live shift</button>
+    <button id="pairedShift" type="button" aria-pressed="false">Rotated trial</button>
+  </div>
+  <select id="scoreMetric" aria-label="Comparison metric">
+    <option value="encounter">Person encounters</option>
+    <option value="pickup">Pallet checks</option>
+    <option value="overweight">Overload refusals</option>
+    <option value="job">Delivery jobs</option>
+    <option value="miss">Missed front readings</option>
+    <option value="false_alarm">Front false alarms</option>
+  </select>
+  <p id="scoreRule"></p>
+  <div id="scoreLegend"></div>
+  <div id="scoreRows"></div>
+  <p id="scoreContext"></p>
+  <details>
+    <summary>Incidents and interventions</summary>
+    <table id="policyCounts">
+      <thead><tr><th>Controller</th><th>Hits</th><th>Near misses</th><th>Guard</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p>Moving / stationary counts. Motion starts at 0.05 m/s on the truck, forks or load. Multiple hits can belong to one encounter. Guard counts command overrides.</p>
+    <div id="contactCases"></div>
+    <div id="extraCounts"></div>
+    <a href="/api/comparison" download="pollen-shift.json" id="saveScores">Save results</a>
+  </details>
+</details>
+<section class="trialData" id="scan">
+  <div class="scanTop">
+    <h3>360° LiDAR</h3>
+    <select id="radius" aria-label="LiDAR display radius">
+      <option value="4">4 m radius</option>
+      <option value="8" selected>8 m radius</option>
+      <option value="20">20 m radius</option>
+    </select>
+  </div>
+  <div class="scanBody">
+    <canvas id="polar" width="300" height="264" role="img" aria-label="Nearest return in each of 36 directions. Front is up."></canvas>
+    <dl>
+      <dt>Front lane</dt><dd id="ahead">—</dd>
+      <dt>Rear lane</dt><dd id="behind">—</dd>
+      <dt>Left arc</dt><dd id="port">—</dd>
+      <dt>Right arc</dt><dd id="starboard">—</dd>
+    </dl>
+  </div>
+</section>
+<section class="trialData" id="predictions" hidden>
+  <h3>Front range forecast · 1 s ahead</h3>
+  <div class="comparison">
+    <span>JEPA Dots 2<b id="dots">—</b><small id="dotsError"></small></span>
+    <span>H-JEPA<b id="hierarchy">—</b><small id="hierarchyError"></small></span>
+  </div>
+  <h4>Past 12 s · measured vs. predicted</h4>
+  <div id="forecastKey"><span>Measured</span><span id="dotsKey">Dots 2</span><span id="hierarchyKey">H-JEPA</span></div>
+    <canvas id="forecastPlot" width="600" height="196" tabindex="0" role="img" title="Measurements with no return are capped at 20 m. Forecasts are aligned to the time of the scan."
+    aria-label="Last 12 seconds of front range and forecasts made one second earlier. Use arrow keys to inspect."></canvas>
+  <output id="plotReadout" hidden></output>
+</section>
+<section class="trialData" id="instruments">
+  <h3>Live readings</h3>
+  <div><span>Fork height</span><b id="height">—</b></div>
+  <div><span>Drive state</span><b id="guardState">—</b></div>
+  <div><span>Ultrasound</span><b id="ultrasound">—</b></div>
+  <div><span>Camera brightness</span><b id="lightReading">—</b></div>
+  <div><span>Bay scanner</span><b id="scanner">—</b></div>
+  <div><span>Detours</span><b id="detours">—</b></div>
+  <div><span>Delivered</span><b id="delivered">—</b></div>
+</section>
+<section class="trialData">
+  <h3>Warehouse</h3>
+  <div><span>Fleet deliveries</span><b id="fleetCount">—</b></div>
+  <div><span>Floor pickups</span><b id="picked">—</b></div>
+  <div><span>Beacon</span><b id="flagState">—</b></div>
+  <div><span>Glass on floor</span><b id="hazardArea">—</b></div>
+  <div><span>Swept</span><b id="clearedArea">—</b></div>
+  <ol id="incidents"></ol>
+</section>
+<button id="pushCarton" class="secondary" disabled>Push carton <span>40 N</span></button>

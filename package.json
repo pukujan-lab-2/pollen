@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node caretaker/server.mjs",
+    "start": "node tools/start.mjs",
     "test": "node --test caretaker/test.mjs forklift/ball.test.mjs",
     "test:caretaker": "node --test caretaker/test.mjs forklift/ball.test.mjs",
     "build": "node deploy/build-client.mjs",

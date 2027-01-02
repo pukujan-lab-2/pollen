@@ -33,8 +33,8 @@ class ObserverBridge:
         self._last_body_push_tick: dict[str, int] = {}
         self._receipts: dict[str, dict[str, Any]] = {}
 
-    def make_snapshot(self) -> dict[str, Any]:
-        tf = self.sim.truth_frame()
+    @staticmethod
+    def _poses(tf: dict[str, Any]) -> tuple[list, list, list]:
         robots = [
             {
                 "robot_id": "forklift-1",
@@ -61,9 +61,18 @@ class ObserverBridge:
         cartons = []
         if tf["pallet_pos"] is not None:
             cartons.append({"handle": "carton-A12", "pose": [round(x, 3) for x in tf["pallet_pos"]]})
+        for index, pose, handle, cargo in tf.get("other_trucks", []):
+            robots.append(
+                {"robot_id": f"forklift-{index + 1}", "role": "forklift", "pose": [round(x, 3) for x in pose]}
+            )
+            cartons.append({"handle": handle, "pose": [round(x, 3) for x in cargo]})
         actors = []
         if tf["ped_pos"] is not None:
             actors.append({"handle": "actor-1", "pose": [round(x, 3) for x in tf["ped_pos"]]})
+        return robots, cartons, actors
+
+    def make_snapshot(self) -> dict[str, Any]:
+        robots, cartons, actors = self._poses(self.sim.truth_frame())
         snap = {
             "version": "v1",
             "type": "ViewSnapshotV1",
@@ -81,8 +90,16 @@ class ObserverBridge:
             raise RuntimeError(f"Invalid ViewSnapshotV1: {check['errors']}")
         return snap
 
-    def publish_event(self, *, robot_id: str = "forklift-1", decision_seq: int = 0, reason_code: str = "", summary: str = "", guard_state: str = "clear") -> dict[str, Any]:
-        tf = self.sim.truth_frame()
+    def publish_event(
+        self,
+        *,
+        robot_id: str = "forklift-1",
+        decision_seq: int = 0,
+        reason_code: str = "",
+        summary: str = "",
+        guard_state: str = "clear",
+    ) -> dict[str, Any]:
+        robots, cartons, actors = self._poses(self.sim.truth_frame())
         self._event_seq += 1
         evt: dict[str, Any] = {
             "version": "v1",
@@ -90,7 +107,7 @@ class ObserverBridge:
             "epoch": self.sim.epoch,
             "event_seq": self._event_seq,
             "sim_ns": self.sim.sim_ns,
-            "poses": [{"robot_id": robot_id, "pose": [round(x, 3) for x in tf["forklift_pose"]]}],
+            "poses": robots + cartons + actors,
             "floor_hazard_updates": self.sim.hazards.to_observer_patches(),
         }
         if reason_code and summary:
@@ -137,7 +154,9 @@ class ObserverBridge:
                 "version": "v1",
                 "type": "DisturbanceReceiptV1",
                 "epoch": int(req.get("epoch", self.sim.epoch)) if isinstance(req, dict) else self.sim.epoch,
-                "nonce": str(req.get("nonce", "invalid-nonce"))[:128] if isinstance(req, dict) else "invalid-nonce",
+                "nonce": str(req.get("nonce", "invalid-nonce"))[:128]
+                if isinstance(req, dict)
+                else "invalid-nonce",
                 "status": "rejected",
                 "applied_tick": -1,
                 "reason": check["errors"][0][:230],

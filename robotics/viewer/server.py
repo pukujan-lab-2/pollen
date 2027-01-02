@@ -1,447 +1,652 @@
-"""Standalone HTTP + SSE server for the Pollen Warehouse Digital Twin 3D viewer.
-
-Strictly isolated from the existing Node/Three.js web app (caretaker/, forklift/, src/).
-Streams pure validated observer/v1 payloads alongside a separate UI metadata envelope,
-exposes bounded DisturbanceRequestV1 ingress with receipts, and lets viewers switch
-scenarios, controllers (kinematic / JEPA Dots 2 / H-JEPA), and chaos toggles live.
-"""
+"""Serve the original Pollen forklift interface with one live observer/v1 stream."""
 
 from __future__ import annotations
 
-from http import HTTPStatus
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import hashlib
 import json
+import logging
 import math
 import os
-from pathlib import Path
 import queue
+import random
+import signal
+import subprocess
 import threading
 import time
+import zlib
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
+
+import numpy as np
 
 from robotics.bridge.event_bridge import ObserverBridge
 from robotics.controller.guard.guard import IndependentGuard
 from robotics.controller.perception.fusion import SensorFusion
-from robotics.controller.planning.kinematic_planner import KinematicPlanner, PlannerConfig
+from robotics.controller.planning.hall import AisleCoordinator, HallPlanner
+from robotics.controller.planning.predictive import BASE, POLICIES, PredictivePolicy
+from robotics.controller.prediction.load import LoadPredictor
+from robotics.controller.prediction.surround import SurroundPredictor, TIMES
+from robotics.controller.clearance import NEAR_M
 from robotics.controller.prediction.onnx_predictor import OnnxClearancePredictor
-from robotics.sim.models import SceneConfig
+from robotics.sim.hall_layout import BAYS, DOCKS, ORDERS, RACKS, TAGS, WALKERS
 from robotics.sim.sensors import SensorEmulator, make_forklift_rig
 from robotics.sim.world import WarehouseSim
+from robotics.telemetry.events import contact_rows, row
+from robotics.telemetry.recorder import Recorder, configured_recorder, drive_row, scene_row
+from robotics.viewer.failures import ContactLog, ForecastTrace
+from robotics.viewer.outcomes import Outcomes
+from robotics.viewer.shift import Shift, warehouse
+from robotics.viewer.traffic import helper_target
+from robotics.viewer.supply import SupplyDesk
 
 VIEWER_DIR = Path(__file__).resolve().parent
 ROBOTICS_DIR = VIEWER_DIR.parent
 REPO_ROOT = ROBOTICS_DIR.parent
-THREE_PATH = REPO_ROOT / "node_modules" / "three" / "build" / "three.module.js"
-THREE_CORE_PATH = REPO_ROOT / "node_modules" / "three" / "build" / "three.core.js"
+LAB_DIR = REPO_ROOT / "caretaker"
+FONT_PATHS = {
+    "/Manrope": REPO_ROOT
+    / "node_modules"
+    / "@fontsource-variable"
+    / "manrope"
+    / "files"
+    / "manrope-latin-wght-normal.woff2",
+    "/Space": REPO_ROOT
+    / "node_modules"
+    / "@fontsource-variable"
+    / "space-grotesk"
+    / "files"
+    / "space-grotesk-latin-wght-normal.woff2",
+    "/Plex": REPO_ROOT
+    / "node_modules"
+    / "@fontsource"
+    / "ibm-plex-mono"
+    / "files"
+    / "ibm-plex-mono-latin-500-normal.woff2",
+}
 CKPT_DIR = ROBOTICS_DIR / "artifacts" / "checkpoints"
+COMPARISON = ROBOTICS_DIR / "evaluation" / "reports" / "warehouse-comparison.json"
 
-REASON_TEXT: dict[str, str] = {
-    "proposal_accepted": "Path looks clear — proceeding with normal speed.",
-    "amber_beacon_slow": "Slowing down because the flagger's amber beacon is visible ahead.",
-    "yield_visible_flagger_beacon": "Holding safely for the flagger's visible warning beacon.",
-    "yield_front_obstacle": "Holding for an obstacle detected inside the front safety zone.",
-    "yield_rear_obstacle": "Holding while reversing because something is behind the truck.",
-    "obstacle_within_stop_distance": "Safety guard braked: raw laser scan hit an object inside stopping distance.",
-    "ultrasound_within_stop_distance": "Safety guard braked: low bumper sonar detected an object ahead.",
-    "low_visibility_darkness": "Safety guard braked: lighting dropped too low for safe camera coverage.",
-    "imu_shock_detected": "Safety guard latched emergency stop: inertial shock detected.",
-    "hold_low_visibility": "Holding because the cameras cannot see safely in the dark.",
-    "caution_glass_glare_or_crunch": "Slowing for visible glass glare or tire crunch sound ahead.",
-    "caution_blind_crossing": "Approaching blind crossing cautiously.",
-    "back_to_park": "Order set down — backing out cleanly to the marked parking bay.",
-    "mission_complete_parked": "Delivery complete and parked safely.",
+logger = logging.getLogger(__name__)
+
+REASON_TEXT = {
+    "forecast_surround_hold": "Holding for a predicted clearance below 0.50 m.",
+    "forecast_surround_slow": "Slowing to keep clearance around the truck.",
+    "surround_stop": "Braking for the space the truck, forks or load will occupy.",
+    "surround_wait": "Waiting for one clear second at rest.",
+    "surround_intrusion": "Braking for a rapidly closing gap.",
+    "missing_surround": "Holding until a valid surround scan arrives.",
+    "forecast_slow": "Slowing for a predicted loss of front clearance.",
+    "forecast_hold": "Holding for an obstruction forecast ahead.",
+    "forecast_turn": "Taking the turn more gently to limit lateral acceleration.",
+    "forecast_lift": "Reducing lift speed to limit predicted hydraulic pressure.",
+    "predictor_unavailable": "Holding. The assigned predictor is unavailable.",
+    "probe_load": "Testing fork support against the weight on the label.",
+    "weigh_load": "Waiting for the load sensor to settle.",
+    "reject_load": "Refusing this pallet and returning its weight to the deck.",
+    "missing_load_reading": "Waiting for fresh load instruments.",
+    "overload_interlock": "The load guard has blocked further lifting.",
+    "kinematic_approach_pickup": "Lining up the forks at A12.",
+    "kinematic_travel_to_drop": "Taking the pallet to B04.",
+    "raise_pickup": "Raising the forks to the pickup shelf.",
+    "insert": "Sliding the forks under the pallet at A12.",
+    "engage": "Taking the weight of the pallet.",
+    "clamp": "Securing the pallet.",
+    "lift_clear": "Lifting clear of the shelf.",
+    "withdraw": "Reversing out of A12.",
+    "travel_height": "Lowering the load for the drive.",
+    "turn_out": "Backing around the end of the aisle.",
+    "travel_to_drop": "Taking the pallet to B04.",
+    "raise_to_shelf": "Lifting the pallet to the high shelf.",
+    "place": "Easing the load onto B04.",
+    "set_down": "Lowering the pallet onto the shelf.",
+    "release": "Releasing the pallet at B04.",
+    "free_forks": "Lowering the forks clear of the pallet.",
+    "clear_shelf": "Withdrawing the forks.",
+    "lower_empty": "Lowering the empty forks.",
+    "back_out": "Reversing into the next aisle.",
+    "return_to_pickup": "Returning through the racks to A12.",
+    "yield_forklift": "Waiting for the other forklift to clear the aisle.",
+    "recheck_aisle": "Backing up to find another way around the blockage.",
+    "bypass_obstacle": "Steering around a blockage detected by LiDAR.",
+    "scan_bay": "Looking for the bay marker.",
+    "amber_beacon_slow": "Slowing for the flagger’s beacon.",
+    "yield_visible_flagger_beacon": "Waiting for the flagger to lower the warning.",
+    "yield_front_obstacle": "Waiting for the path ahead to clear.",
+    "yield_rear_obstacle": "Waiting for space behind the truck.",
+    "obstacle_within_stop_distance": "The laser picked up an obstacle. Brakes on.",
+    "ultrasound_within_stop_distance": "The bumper sensor detected something low.",
+    "low_visibility_darkness": "Too dark to see. Waiting for the lights.",
+    "imu_shock_detected": "A sudden impact triggered an emergency stop.",
+    "hold_low_visibility": "Waiting for the cameras to see the aisle.",
+    "caution_glass_glare_or_crunch": "Slowing for signs of broken glass.",
+    "caution_blind_crossing": "Slowing at the blind crossing.",
 }
 
 
-def _human_reason(code: str) -> str:
-    if code in REASON_TEXT:
-        return REASON_TEXT[code]
-    return code.replace("_", " ").capitalize() + "."
+class TruckDriver:
+    """One independent instrument history, guard and work order per vehicle."""
+
+    def __init__(self, sim, seed, truck, policy=BASE):
+        self.truck = truck
+        i = truck.index
+        self.bays = BAYS[2 * i : 2 * i + 2]
+        self.emu = SensorEmulator(sim, truck_index=i, seed=seed + i + 1)
+        self.fusion = SensorFusion(sim.epoch, start_pose=truck.start)
+        self.guard = IndependentGuard(sim.epoch, make_forklift_rig(mast=sim.live_hall))
+        self.planner = HallPlanner(sim.epoch, i, self.bays, tuple(deck[2] for deck in DOCKS[2 * i : 2 * i + 2]))
+        self.proposal = None
+        self.reason = "kinematic_approach_pickup"
+        self.guard_state = "clear"
+        self.forecasts = {}
+        self.trace = ForecastTrace()
+        self.seq = 0
+        self.steer = 0.0
+        self.policy = PredictivePolicy(policy)
+        self.command = {}
+
+    def summary(self):
+        line = REASON_TEXT.get(self.reason, self.reason.replace("_", " ").capitalize() + ".")
+        return line.replace("A12", self.bays[0]).replace("B04", self.bays[1])
+
+    def readings(self):
+        if not self.trace.history:
+            return None
+        row = self.trace.history[-1]
+        polar = self.fusion.state.polar_36_m
+        return {**row, "polar_m": [round(float(x), 3) for x in polar] if row["front"] is not None else []}
+
+    def report(self, sim, shift):
+        i, p = self.truck.index, self.truck.prefix
+        st, plan = self.fusion.state, self.planner
+        drive = plan.jobs[plan.index].path
+        if drive is plan.search.baseline:
+            drive = plan.search.active_path
+        route = []
+        if plan.retreat_to is not None:
+            route = [drive[plan.segment], drive[plan.retreat_to]]
+        elif drive:
+            route = [[round(x, 2), round(y, 2)] for x, y in drive[plan.segment :: 10]]
+            route.append(drive[-1])
+        return {
+            "id": f"forklift-{i + 1}",
+            "controller": self.policy.name,
+            "decision": self.policy.last,
+            "applied": self.command,
+            "support_kg": st.support_kg, "label_kg": st.label_kg,
+            "pressure_mpa": round(st.pressure_pa/1e6, 2),
+            "cargo": self.truck.handle,
+            "supply": self.truck.manifest[1] if self.truck.manifest else None,
+            "pickup": self.bays[0],
+            "drop": self.bays[1],
+            "returning": plan.phase
+            in ("free_forks", "clear_shelf", "lower_empty", "back_out", "return_to_pickup"),
+            "outside": bool(plan.lap % 3),
+            "route": route,
+            "detours": plan.search.count,
+            "forecasts": self.forecasts.copy(),
+            "forecast_errors": self.trace.scores(),
+            "cargo_q": sim.data.joint(p + "cargo_free").qpos[3:].round(5).tolist(),
+            "fork_height": round(float(sim.data.joint(p + "mast_lift").qpos[0]) + 0.14, 4),
+            "suspension": [
+                round(float(sim.data.joint(p + k).qpos[0]), 5)
+                for k in ("fork_heave", "fork_pitch", "fork_roll")
+            ],
+            "steer": self.steer,
+            "forklift_phase": plan.phase,
+            "forklift_carrying": self.truck.carrying,
+            "speed_mps": round(st.speed_mps, 2),
+            "brightness": round(st.mean_luma, 1),
+            "scan_code": st.visible_code,
+            "front_m": round(st.min_front_m, 2),
+            "rear_m": round(st.min_rear_m, 2),
+            "ultrasound_m": round(st.ultrasound_min_m, 2),
+            "deliveries": shift.counts[i],
+            "reason": self.reason,
+            "waiting": self.reason.startswith("yield_") or self.reason in ("scan_bay", "hold_low_visibility"),
+            "guard": self.guard_state,
+            "surround": self.guard.sweep.last,
+            "summary": self.summary(),
+        }
 
 
-def _build_preset_config(preset: str) -> tuple[SceneConfig, float, float]:
-    if preset == "blind_crossing":
-        return (
-            SceneConfig(
-                mode="aisle24",
-                include_pedestrian=True,
-                pedestrian_profile="adult",
-                pedestrian_start=(12.0, -2.5),
-                include_ball=True,
-                ball_start=(13.5, 1.1),
-                include_cleanup_robot=False,
-                include_flagger_robot=False,
-                forklift_start=(2.0, 0.0, 0.0),
-            ),
-            0.0,
-            1.0,
-        )
-    if preset == "lights_smoke":
-        return (
-            SceneConfig(
-                mode="warehouse60",
-                include_pedestrian=True,
-                pedestrian_profile="runner",
-                pedestrian_start=(19.0, -4.0),
-                include_extra_traffic=True,
-                include_fragile_crate=True,
-                fragile_crate_pos=(15.0, 0.2),
-                include_cleanup_robot=True,
-                include_flagger_robot=True,
-                rack_shake=True,
-                light_level=0.22,
-                forklift_start=(5.0, 0.0, 0.0),
-                flagger_start=(14.0, 1.8, -1.57),
-                cleanup_start=(20.0, -1.6, 3.14),
-            ),
-            0.48,
-            0.22,
-        )
-    if preset == "chaotic_hall":
-        return (
-            SceneConfig(
-                mode="warehouse60",
-                include_pedestrian=True,
-                pedestrian_profile="runner",
-                pedestrian_start=(20.0, -4.0),
-                include_extra_traffic=True,
-                include_fragile_crate=True,
-                fragile_crate_pos=(16.5, 0.1),
-                include_cleanup_robot=True,
-                include_flagger_robot=True,
-                rack_shake=True,
-                light_level=0.92,
-                forklift_start=(4.0, 0.0, 0.0),
-                flagger_start=(15.5, 1.9, -1.57),
-                cleanup_start=(22.0, -1.6, 3.14),
-            ),
-            0.05,
-            0.92,
-        )
-    # Default: "glass_fleet" — vivid 60m hall with all 3 robot roles + spreading glass patch
-    return (
-        SceneConfig(
-            mode="warehouse60",
-            include_pedestrian=True,
-            pedestrian_profile="adult",
-            pedestrian_start=(17.0, -3.5),
-            include_extra_traffic=True,
-            include_fragile_crate=True,
-            fragile_crate_pos=(14.5, 0.0),
-            include_cleanup_robot=True,
-            include_flagger_robot=True,
-            rack_shake=True,
-            light_level=1.0,
-            forklift_start=(4.0, 0.0, 0.0),
-            flagger_start=(13.6, 1.8, -1.5708),
-            cleanup_start=(19.5, -0.3, 3.14159),
-        ),
-        0.0,
-        1.0,
-    )
+def floor_frame(payload):
+    """The greenhouse needs moving bodies, not three complete sensor reports."""
+    meta = payload["meta"]
+    keys = ("id", "cargo", "supply", "cargo_q", "fork_height", "forklift_carrying", "returning",
+            "speed_mps", "steer", "suspension")
+    visible = ("light_level", "smoke_density", "rack_offset", "rack", "falling", "ball_q", "cart_yaw",
+               "kick", "parcels", "workers", "flagger_beacon", "barrier_m", "cleanup_sweeping", "extra_actors")
+    reduced = {k: meta[k] for k in visible}
+    reduced["trucks"] = [{k: truck[k] for k in keys} for truck in meta["trucks"]]
+    reduced["failures"] = {"latest": meta["failures"]["latest"]}
+    frame = {"observer": payload["observer"], "meta": reduced}
+    if "layout" in payload:
+        frame["layout"] = payload["layout"]
+    return frame
 
 
 class TwinRuntime:
-    """Thread-safe live digital twin simulation & observer/v1 SSE broadcaster."""
+    """One warehouse per server, independent of the number of spectators."""
 
-    def __init__(self, *, preset: str = "glass_fleet", policy: str = "kinematic", auto_start: bool = True) -> None:
-        self._lock = threading.RLock()
+    def __init__(
+        self, *, auto_start: bool = True, seed: int | None = None, failure_dir: Path | None = None,
+        recorder: Recorder | None = None, assignment=POLICIES, first_load=(800,400),
+    ) -> None:
+        self._lock = threading.Lock()
         self._subscribers: list[queue.Queue[str]] = []
+        self._floor = []
         self._stop_evt = threading.Event()
         self._thread: threading.Thread | None = None
-
         self._predictors: dict[str, OnnxClearancePredictor] = {}
-        for name, fname in (("jepa_dots2_onnx", "jepa_dots2_dyn.onnx"), ("h_jepa_onnx", "h_jepa_dyn.onnx")):
-            p = CKPT_DIR / fname
-            if p.exists():
+        self._load_models = {}
+        self._surround_models = {}
+        self.recorder = recorder
+        self._disturbance_seq = 0
+        versions = {}
+        for label, filename in (("JEPA Dots 2", "jepa_dots2_dyn.onnx"), ("H-JEPA", "h_jepa_dyn.onnx")):
+            path = CKPT_DIR / filename
+            if path.exists():
                 try:
-                    self._predictors[name] = OnnxClearancePredictor(p)
+                    self._predictors[label] = OnnxClearancePredictor(path)
+                    if recorder:
+                        versions[label] = hashlib.sha256(path.read_bytes()).hexdigest()
                 except Exception:
-                    pass
-
-        self.preset = preset
-        self.policy = policy if (policy == "kinematic" or policy in self._predictors) else "kinematic"
-        self.light_flicker = False
-        self.shake_active = False
-        self._reset_locked(preset)
+                    logger.exception("Could not load %s", label)
+            aux = CKPT_DIR / filename.replace("_dyn", "_load")
+            if aux.exists():
+                try:
+                    self._load_models[label] = LoadPredictor(aux)
+                    versions[label+" load"] = hashlib.sha256(aux.read_bytes()).hexdigest()
+                except Exception:
+                    logger.exception("Could not load mast predictor for %s", label)
+            path = CKPT_DIR / filename.replace("_dyn", "_surround")
+            if path.exists():
+                try:
+                    self._surround_models[label] = SurroundPredictor(path)
+                    versions[label+" surround"] = hashlib.sha256(path.read_bytes()).hexdigest()
+                except Exception:
+                    logger.exception("Could not load surround predictor for %s", label)
+        self.seed = seed if seed is not None else random.randrange(1, 2**31)
+        self.shift = Shift(self.seed)
+        cfg = warehouse()
+        self.sim = WarehouseSim(cfg, seed=self.seed)
+        self.epoch = self.sim.epoch
+        if len(assignment) != len(self.sim.trucks):
+            raise ValueError("One controller is required per truck")
+        self.drivers = [TruckDriver(self.sim, self.seed, truck, assignment[truck.index]) for truck in self.sim.trucks]
+        self.shift.supply(self.sim, first_load)
+        self.failures = ContactLog(self.sim, self.seed, failure_dir)
+        self.desk = SupplyDesk(self.failures.run, self.seed, recorder)
+        self.aisles = AisleCoordinator()
+        self.outcomes = Outcomes(self.sim, self.drivers, self.failures)
+        self.bridge = ObserverBridge(self.sim)
+        self.beacon = "off"
+        self._fleet_commands = {}
+        self._deploy = False
+        self._brush_reverse_until = 0.0
+        if recorder:
+            recorder.put(row(self.failures.run, self.seed, "run_start", 0, detail={
+                "policy": assignment, "models_sha256": versions, "forecast_role": "action_selection",
+                "surround_horizons_ms": [round(t*1000) for t in TIMES], "near_m": NEAR_M,
+                "horizon_ms": 1000, "trucks": len(self.drivers), "layout": cfg.mode,
+                "planner_hz": 10, "guard_hz": 50, "physics_hz": 200,
+                "bays": BAYS, "racks": RACKS, "docks": DOCKS,
+            }))
         if auto_start:
             self._thread = threading.Thread(target=self._run_loop, name="pollen-twin-loop", daemon=True)
             self._thread.start()
 
-    def available_policies(self) -> list[str]:
-        return ["kinematic"] + sorted(self._predictors.keys())
-
-    def _reset_locked(self, preset: str) -> None:
-        if hasattr(self, "emu") and self.emu is not None:
-            self.emu.close()
-        self.preset = preset
-        cfg, smoke, light = _build_preset_config(preset)
-        self.epoch = getattr(self, "epoch", 0) + 1
-        self.sim = WarehouseSim(cfg, epoch=self.epoch, seed=700 + self.epoch)
-        self.sim.set_environment(light_level=light, smoke_density=smoke)
-        self.base_light = light
-        self.light_flicker = (preset == "lights_smoke")
-        self.shake_active = False
-        self.rig = make_forklift_rig()
-        self.emu = SensorEmulator(self.sim, seed=1700 + self.epoch, enable_rgb_render=False)
-        self.fusion = SensorFusion(self.epoch, start_pose=cfg.forklift_start)
-        self.guard = IndependentGuard(self.epoch, self.rig)
-        goal_x = 46.0 if cfg.mode == "warehouse60" else 20.0
-        park_x = 42.5 if cfg.mode == "warehouse60" else 17.2
-        pickup_x = 5.0 if cfg.mode == "warehouse60" else 4.8
-        pred_fn = self._predictors[self.policy].predict_clearance_m if self.policy in self._predictors else None
-        self.planner = KinematicPlanner(
-            self.epoch,
-            config=PlannerConfig(goal_x_m=goal_x, park_x_m=park_x, pickup_x_m=pickup_x),
-            predictor_fn=pred_fn,
-            predictor_name=self.policy,
-        )
-        self.bridge = ObserverBridge(self.sim)
-        self._last_proposal: dict[str, Any] | None = None
-        self._last_reason_code = "proposal_accepted"
-        self._last_guard_state = "clear"
-        self._cleanup_dir = 1.0
-        self._decision_seq = 0
-        self._latest_rtf = 1.0
-        self._latest_receipt: dict[str, Any] | None = None
-        if preset == "glass_fleet":
-            self.sim.trigger_fragile_break(14.5, 0.0)
-            self._spread_demo_streak()
-
-    def _spread_demo_streak(self) -> None:
-        # Simulate a passing cart tracking glass shards down the lane so the viewer immediately shows spreading.
-        x = 13.0
-        while x <= 17.0:
-            self.sim.hazards.apply_wheel_contact(x, 0.0, speed_mps=1.0, wheel_id="demo_cart", dt=0.05)
-            x += 0.20
-
-    def _make_role_cmd(self, seq: int, sim_ns: int, speed: float, steer: float = 0.0, **extra: Any) -> dict[str, Any]:
-        cmd: dict[str, Any] = {
+    def _role_command(self, role: str, speed: float, **extra: Any) -> None:
+        command = {
             "version": "v1",
             "type": "ActuationV1",
             "issuer_role": "guard",
             "epoch": self.epoch,
-            "sequence": seq,
-            "issued_sim_ns": sim_ns,
-            "lease_end_ns": sim_ns + 25_000_000,
-            "brake_demand": 1.0 if abs(speed) < 1e-4 else 0.0,
-            "hold_state": "clear" if abs(speed) >= 1e-4 else "routine_yield",
-            "speed_mps": round(float(speed), 4),
-            "steering_rad": round(float(steer), 4),
+            "sequence": self.sim.tick + 1,
+            "issued_sim_ns": self.sim.sim_ns,
+            "lease_end_ns": self.sim.sim_ns + 25_000_000,
+            "brake_demand": 0.0,
+            "hold_state": "clear",
+            "speed_mps": speed,
+            "steering_rad": 0.0,
             "reason_code": "viewer_role_tick",
+            **extra,
         }
-        cmd.update(extra)
-        return cmd
+        if not self.sim.submit_actuation(role, command):
+            raise ValueError(f"Invalid {role} command")
+
+    def _fleet(self) -> None:
+        shift = self.shift
+        warning = abs(shift.shake) > 0 or self.sim._smoke_density > 0.35
+        self.beacon = "red" if warning else "amber" if shift.spill else "off"
+        if self.sim.tick % 10 == 0:
+            t = self.sim.sim_ns / 1e9
+            dest = (20 + 7 * math.sin(t * 0.14), -2.65 + 0.62 * math.cos(t * 0.51))
+            if shift.spill:
+                dest = self.sim.hazards.centroid_xy() or shift.sweep_target
+                if not self.sim.hazards.query(*dest).density:
+                    # Follow the last tyre streak even after the centre is clean.
+                    field = self.sim.hazards
+                    i, j = np.unravel_index(field.density.argmax(), field.density.shape)
+                    dest = (
+                        field.x_min + (i + 0.5) * field.cell_size,
+                        field.y_min + (j + 0.5) * field.cell_size,
+                    )
+            trucks = [self.sim.forklift_pose(t.index) for t in self.sim.trucks]
+            self._deploy = self.beacon != "off" and all(
+                math.dist(self.sim.robot_pose("flagger")[:2], pose[:2]) > 4.0 for pose in trucks
+            )
+            marker = (max(8.0, min(42.0, dest[0] - 3.2)), 2.67 + 0.48 * math.sin(t * 0.6))
+            for role, (gx, gy), pace in (("cleanup", dest, 1.45), ("flagger", marker, 1.14)):
+                x, y, h = self.sim.robot_pose(role)
+                (gx, gy), final = helper_target(
+                    (x, y), (gx, gy), min(trucks, key=lambda tr: math.dist((x, y), tr[:2]))
+                )
+                angle = math.remainder(math.atan2(gy - y, gx - x) - h, math.tau)
+                distance = math.hypot(gx - x, gy - y)
+                offset = 0.42 if final and role == "cleanup" else 0.05
+                turn = max(-1.18, min(1.18, angle * 1.85))
+                speed = min(pace, max(-0.22, (distance - offset) * 2.3)) * max(0.0, math.cos(angle))
+                if not final and abs(angle) > 2.25:
+                    # Back away before rotating the brush out of a corner.
+                    speed = -0.52
+                if role == "cleanup":
+                    # A corner of the wide brush can catch while pivoting.
+                    # Let the chassis back clear before attempting the turn.
+                    brush = self.sim._geom_id["clean_brush"]
+                    if (
+                        t >= self._brush_reverse_until
+                        and abs(turn) > 0.7
+                        and any(brush in contact.geom for contact in self.sim.data.contact)
+                    ):
+                        self._brush_reverse_until = t + 0.55
+                    if t < self._brush_reverse_until:
+                        speed, turn = -0.58, 0.0
+                if final and distance < 0.12 and role == "flagger":
+                    speed = turn = 0.0
+                self._fleet_commands[role] = speed, turn
+        speed, turn = self._fleet_commands["flagger"]
+        self._role_command(
+            "flagger",
+            speed,
+            steering_rad=turn,
+            beacon_target=self.beacon,
+            barrier_target="deploy" if self._deploy else "retract",
+        )
+        speed, turn = self._fleet_commands["cleanup"]
+        self._role_command("cleanup", speed, steering_rad=turn, sweeper_target="on" if shift.spill else "off")
+
+    def _drive(self) -> None:
+        planning = self.sim.tick % 20 == 0
+        packets = [driver.emu.sample_all(planner_scan=planning) for driver in self.drivers]
+        if planning:
+            states = [d.fusion.update(self.sim.sim_ns, *packet) for d, packet in zip(self.drivers, packets)]
+            lanes = [d.planner.request_lane(st) for d, st in zip(self.drivers, states)]
+            for d, st, wait in zip(self.drivers, states, self.aisles.update(lanes, self.desk.priority)):
+                d.planner.yield_lane = wait
+                base = d.planner.propose(st)
+                name = d.policy.name
+                try:
+                    d.proposal = d.policy.choose(st, d.fusion.history_tensor(), base,
+                                                self._predictors.get(name), self._load_models.get(name),
+                                                self._surround_models.get(name))
+                except Exception:
+                    logger.exception("Holding on %s inference error", name)
+                    d.proposal = d.policy.unavailable(base)
+                d.seq += 1
+        for d, (samples, feedback) in zip(self.drivers, packets):
+            act = d.guard.step(
+                current_sim_ns=self.sim.sim_ns, samples=samples, feedback=feedback, proposal=d.proposal
+            )
+            if not self.sim.submit_actuation(d.truck.role, act):
+                raise ValueError("Invalid guard command")
+            d.reason = (
+                d.proposal["reason_code"] if act["reason_code"] == "proposal_accepted" else act["reason_code"]
+            )
+            d.guard_state = act["hold_state"]
+            d.steer = act["steering_rad"]
+            d.command = {"speed":act["speed_mps"], "lift":act.get("lift_rate_mps",0),
+                         "brake":act["brake_demand"], "reason":act["reason_code"]}
+            if planning:
+                # Score both models on the approved action, never on an unexecuted option.
+                history = d.fusion.history_tensor(10)
+                action = np.array([[act["speed_mps"], act["steering_rad"]]], dtype=np.float32)
+                for name, model in list(self._predictors.items()):
+                    try:
+                        estimate = float(model.predict_clearance_m(history, action)[0])
+                        if not math.isfinite(estimate):
+                            raise ValueError("Non-finite clearance forecast")
+                        d.forecasts[name] = round(estimate, 2)
+                    except Exception:
+                        logger.exception("Disabling unavailable forecast: %s", name)
+                        del self._predictors[name]
+                        for other in self.drivers:
+                            other.forecasts.pop(name, None)
+                state = d.fusion.state
+                valid_lidar = any(
+                    s["stream"] == "lidar_16"
+                    and s["valid"]
+                    and s["availability_ns"] == state.sim_ns
+                    and s["sequence"] == state.last_seq_by_stream.get("lidar_16")
+                    for s in samples
+                )
+                d.trace.sample(state, act, d.forecasts, valid_lidar=valid_lidar)
+            load_match = self.outcomes.command(d, act, planning)
+            if self.recorder:
+                self.recorder.put(drive_row(
+                    self.failures.run, self.seed, d, samples, feedback, act, planning,
+                    self.shift.counts[d.truck.index], load_match=load_match,
+                ))
 
     def _meta_locked(self) -> dict[str, Any]:
-        tf = self.sim.truth_frame()
-        extra_actors = []
-        for name, prof in (("ped_child", "child"), ("ped_runner", "runner"), ("ped_prone", "prone"), ("other_cart", "cart"), ("ball", "ball"), ("fragile_crate", "fragile_crate")):
-            p = self.sim.body_pos(name)
-            if p is not None:
-                extra_actors.append({"handle": name, "profile": prof, "pose": [round(float(x), 3) for x in p]})
+        sim, shift = self.sim, self.shift
+        extras = []
+        for name, profile in [(n, p) for n, p, _, _ in WALKERS[1:]] + [
+            ("other_cart", "cart"),
+            ("ball", "ball"),
+        ]:
+            xyz = sim.body_pos(name)
+            if xyz is not None:
+                extras.append({"handle": name, "profile": profile, "pose": [round(float(x), 3) for x in xyz]})
+        trucks = [d.report(sim, shift) for d in self.drivers]
+        for i, report in enumerate(trucks):
+            report["results"] = self.outcomes.summary(i)
+            name = self.drivers[i].policy.name
+            report["ready"] = name == BASE or (name in self._predictors and name in self._load_models
+                                               and name in self._surround_models)
         return {
-            "mode": self.sim.cfg.mode,
-            "preset": self.preset,
-            "policy": self.policy,
-            "policies_available": self.available_policies(),
-            "light_level": round(self.sim._light_level, 3),
-            "light_flicker": self.light_flicker,
-            "smoke_density": round(self.sim._smoke_density, 3),
-            "rack_shake": self.shake_active,
-            "hazard_area_m2": round(tf["hazard_area_m2"], 2),
-            "hazard_cleared_m2": round(tf["hazard_cleared_m2"], 2),
-            "hazard_spread_events": tf["hazard_spread_events"],
-            "fragile_broken": tf["fragile_broken"],
-            "forklift_phase": self.planner.phase,
-            "forklift_carrying": self.sim._carrying_pallet,
-            "flagger_beacon": "red" if self.shake_active or self.sim._smoke_density > 0.3 else ("amber" if tf["hazard_area_m2"] > 0.1 else "off"),
-            "flagger_barrier_deployed": tf["hazard_area_m2"] > 0.1 or self.shake_active,
-            "cleanup_sweeping": tf["hazard_area_m2"] > 0.05,
-            "extra_actors": extra_actors,
-            "rtf": round(self._latest_rtf, 2),
-            "latest_receipt": self._latest_receipt,
-            "guard_latched": self.guard.latched_fault,
+            **trucks[0],  # Existing observer/v1 clients track the first truck.
+            "trucks": trucks,
+            "readings": [d.readings() for d in self.drivers],
+            "shipment": self.desk.current,
+            "fleet_deliveries": sum(shift.counts),
+            "mode": sim.cfg.mode,
+            "policy": "sensor_comparison",
+            "light_level": round(sim._light_level, 3),
+            "smoke_density": round(sim._smoke_density, 3),
+            "rack_offset": round(shift.shake, 3),
+            "rack": shift.rack,
+            "falling": sim.data.joint("tumble_joint").qpos.round(5).tolist() if shift.falling else None,
+            "ball_q": sim.data.joint("ball_free").qpos[3:].round(5).tolist(),
+            "cart_yaw": round(float(sim.data.joint("cart_yaw").qpos[0]), 4),
+            "kick": next(
+                (
+                    [w.name, round(w.kick_until, 3), round(w.kick_yaw, 3)]
+                    for w in shift.traffic.people
+                    if w.kick_until > sim.sim_ns / 1e9
+                ),
+                None,
+            ),
+            "floor_pickups": sum(job.pickups for job in shift.traffic.orders.values()),
+            "parcels": [sim.data.joint(f"parcel_{i}_free").qpos.round(4).tolist() for i in range(len(ORDERS))],
+            "workers": {
+                w.name: [
+                    round(w.bend, 2),
+                    w.carrying,
+                    round(float(sim.data.joint(w.name + "_rise").qpos[0]), 3),
+                    round(w.facing, 3) if w.facing is not None else None,
+                ]
+                for w in shift.traffic.people
+                if w.role != "cart"
+            },
+            "hazard_area_m2": round(sim.hazards.active_area_m2(), 2),
+            "hazard_cleared_m2": round(sim.hazards.total_cleared_area_m2, 2),
+            "flagger_beacon": self.beacon,
+            "barrier_m": round(float(sim.data.qpos[sim._jnt_adr["barrier_deploy"][0]]), 3),
+            "cleanup_sweeping": shift.spill,
+            "extra_actors": extras,
+            "incidents": list(shift.history),
+            "failures": self.failures.summary(),
         }
+
+    def failure_payload(self) -> dict[str, Any]:
+        with self._lock:
+            return self.failures.export()
+
+    def comparison_payload(self):
+        with self._lock:
+            return {"run": self.failures.run, "seed": self.seed, "sim_ns": self.sim.sim_ns,
+                    "trucks": [{"controller":d.policy.name, "truck":i+1, "deliveries":self.shift.counts[i],
+                                **self.outcomes.summary(i)} for i,d in enumerate(self.drivers)],
+                    "recent":list(self.outcomes.recent)}
 
     def snapshot_payload(self) -> dict[str, Any]:
         with self._lock:
-            return {"observer": self.bridge.make_snapshot(), "meta": self._meta_locked()}
+            return {
+                "observer": self.bridge.make_snapshot(),
+                "meta": self._meta_locked(),
+                "history": [list(d.trace.history) for d in self.drivers],
+                "recording": self.recorder.status() if self.recorder else None,
+                "layout": {
+                    "racks": RACKS,
+                    "docks": DOCKS,
+                    "carton_heights": [2*float(self.sim.model.geom(t.prefix+"cargo_box").size[2])
+                                       for t in self.sim.trucks],
+                    "bays": BAYS,
+                    "people": WALKERS,
+                    "tags": TAGS,
+                    "parcel_count": len(ORDERS),
+                },
+            }
 
     def submit_disturbance(self, req: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
-            rec = self.bridge.submit_disturbance(req)
-            self._latest_receipt = rec
-            return rec
-
-    def apply_control(self, body: dict[str, Any]) -> dict[str, Any]:
-        action = str(body.get("action", ""))
-        val = body.get("value")
-        with self._lock:
-            if action == "preset" and isinstance(val, str):
-                self._reset_locked(val)
-            elif action == "reset":
-                self._reset_locked(self.preset)
-            elif action == "policy" and isinstance(val, str):
-                if val == "kinematic" or val in self._predictors:
-                    self.policy = val
-                    self.planner.predictor_name = val
-                    self.planner.predictor_fn = self._predictors[val].predict_clearance_m if val in self._predictors else None
-            elif action == "drop_glass":
-                fx, fy, _ = self.sim.forklift_pose()
-                gx = min(22.0, fx + 7.5) if self.sim.cfg.mode == "warehouse60" else min(15.0, fx + 5.5)
-                self.sim.trigger_fragile_break(gx, 0.0)
-                self._spread_demo_streak()
-            elif action == "toggle_lights":
-                self.light_flicker = not self.light_flicker
-                if not self.light_flicker:
-                    self.sim.set_environment(light_level=1.0)
-                    self.base_light = 1.0
-                else:
-                    self.sim.set_environment(light_level=0.28)
-                    self.base_light = 0.28
-            elif action == "toggle_smoke":
-                new_smoke = 0.0 if self.sim._smoke_density > 0.2 else 0.52
-                self.sim.set_environment(smoke_density=new_smoke)
-            elif action == "toggle_shake":
-                self.shake_active = not self.shake_active
-            elif action == "clear_latch":
-                self.guard.latched_fault = False
-                self.guard.latch_reason = None
-            return {"observer": self.bridge.make_snapshot(), "meta": self._meta_locked()}
+            result = self.bridge.submit_disturbance(req)
+            if self.recorder and result.get("status") == "accepted":
+                self.recorder.put(row(self.failures.run, self.seed, "disturbance", self.sim.sim_ns,
+                                      seq=self._disturbance_seq, detail={"request": req, "result": result}))
+                self._disturbance_seq += 1
+            return result
 
     def step_once(self) -> dict[str, Any]:
-        """Advance ~0.05 s (10 physics steps) and emit one pure observer/v1 event."""
+        """Ten 5 ms physics steps, 50 Hz guard, 10 Hz planner and 20 Hz observer."""
         with self._lock:
-            t0 = time.perf_counter()
-            for sub in range(10):
-                sim_s = self.sim.sim_ns / 1e9
-                # Dynamic flickering lights
-                if self.light_flicker:
-                    flick = 0.14 + 0.36 * (0.5 + 0.5 * math.sin(sim_s * 5.2))
-                    self.sim.set_environment(light_level=flick)
-                # Independent actors keep moving continuously
-                ped_y = self.sim.body_pos("ped_1")
-                py = float(ped_y[1]) if ped_y is not None else 0.0
-                ped_v: dict[str, tuple[float, float]] = {}
-                if "ped_1_y" in self.sim._jnt_adr:
-                    ped_v["ped_1"] = (0.0, 0.9 if math.sin(sim_s * 0.55) >= 0 else -0.9)
-                if "ped_child_x" in self.sim._jnt_adr:
-                    ped_v["ped_child"] = (0.75 * math.sin(sim_s * 0.7), 0.9 * math.cos(sim_s * 0.8))
-                if "ped_runner_x" in self.sim._jnt_adr:
-                    ped_v["ped_runner"] = (1.15 * math.cos(sim_s * 0.65), 1.0 * math.sin(sim_s * 0.55))
-                if "cart_x" in self.sim._jnt_adr:
-                    ped_v["other_cart"] = (0.55 * math.cos(sim_s * 0.35), 0.0)
-
-                # Flagger deploys beacon + barrier whenever a hazard or shake is present
-                hz_area = self.sim.hazards.active_area_m2()
-                if self.sim.robot_pose("flagger") is not None:
-                    b_color = "red" if (self.shake_active or self.sim._smoke_density > 0.35) else ("amber" if hz_area > 0.08 else "off")
-                    self.sim.submit_actuation(
-                        "flagger",
-                        self._make_role_cmd(
-                            self.sim.tick + 1,
-                            self.sim.sim_ns,
-                            speed=0.0,
-                            beacon_target=b_color,
-                            barrier_target="deploy" if b_color != "off" else "retract",
-                        ),
-                    )
-
-                # Cleanup robot patrols toward active hazard centroid and sweeps it down
-                c_pose = self.sim.robot_pose("cleanup")
-                if c_pose is not None:
-                    cx = c_pose[0]
-                    centroid = self.sim.hazards.centroid_xy()
-                    if centroid is not None and hz_area > 0.05:
-                        tx = centroid[0]
-                        if cx > tx + 1.8:
-                            self._cleanup_dir = -1.0
-                        elif cx < tx - 1.8:
-                            self._cleanup_dir = 1.0
-                        c_spd = 0.75 * self._cleanup_dir if abs(tx - cx) < 6.0 else (0.95 if tx > cx else -0.95)
-                        # Keep heading aligned along x (yaw ~ pi)
-                        self.sim.submit_actuation(
-                            "cleanup",
-                            self._make_role_cmd(self.sim.tick + 1, self.sim.sim_ns, speed=-c_spd, sweeper_target="on"),
-                        )
-                    else:
-                        self.sim.submit_actuation(
-                            "cleanup",
-                            self._make_role_cmd(self.sim.tick + 1, self.sim.sim_ns, speed=0.0, sweeper_target="off"),
-                        )
-
-                # Forklift 10 Hz planner + 50 Hz guard
-                if self.sim.tick % 20 == 0 or self._last_proposal is None:
-                    samples, fb = self.emu.sample_all()
-                    st = self.fusion.update(self.sim.sim_ns, samples, fb)
-                    self._last_proposal = self.planner.propose(st, self.fusion.history_tensor(10))
-                    act = self.guard.step(current_sim_ns=self.sim.sim_ns, samples=samples, feedback=fb, proposal=self._last_proposal)
-                    self.sim.submit_actuation("forklift", act)
-                    self._last_reason_code = act["reason_code"] if act["reason_code"] != "proposal_accepted" else self._last_proposal["reason_code"]
-                    self._last_guard_state = act["hold_state"]
-                    self._decision_seq += 1
-                elif self.sim.tick % 4 == 0:
-                    samples, fb = self.emu.sample_all()
-                    act = self.guard.step(current_sim_ns=self.sim.sim_ns, samples=samples, feedback=fb, proposal=self._last_proposal)
-                    self.sim.submit_actuation("forklift", act)
-                    if act["brake_demand"] >= 0.99:
-                        self._last_reason_code = act["reason_code"]
-                        self._last_guard_state = act["hold_state"]
-
-                shake_off = 0.08 * math.sin(sim_s * 18.0) if self.shake_active else None
-                self.sim.step(ped_velocity=ped_v, rack_shake_offset=shake_off)
-                _ = py
-
-            elapsed = max(time.perf_counter() - t0, 1e-6)
-            self._latest_rtf = 0.05 / elapsed
+            previous_contacts = self.failures.count
+            self.outcomes.new.clear()
+            for _ in range(10):
+                if self.sim.tick % 20 == 0:
+                    self.shift.restock(self.sim, self.drivers)
+                velocities = self.shift.tick(self.sim)
+                self._fleet()
+                if self.sim.tick % 4 == 0:
+                    self._drive()
+                self.sim.step(
+                    ped_velocity=velocities,
+                    rack_shake_offset=self.shift.shake,
+                    rack_index=self.shift.rack,
+                    observe=False,
+                )
+                self.failures.observe(self.sim, self.drivers)
+                self.outcomes.check_proximity(self.sim)
+                self.outcomes.check_racks(self.sim)
+            hits = []
+            for event in self.failures.events:
+                if event["id"] <= previous_contacts:
+                    break
+                hits.append(event)
+            for event in reversed(hits):
+                self.outcomes.contact(event)
+            self.outcomes.observe(self.sim, self.drivers, self.shift.counts)
+            self.desk.observe(self.sim, self.drivers)
+            lead = self.drivers[0]
             evt = self.bridge.publish_event(
                 robot_id="forklift-1",
-                decision_seq=self._decision_seq,
-                reason_code=self._last_reason_code,
-                summary=_human_reason(self._last_reason_code),
-                guard_state=self._last_guard_state,
+                decision_seq=lead.seq,
+                reason_code=lead.reason,
+                summary=lead.summary(),
+                guard_state=lead.guard_state,
             )
             payload = {"observer": evt, "meta": self._meta_locked()}
-            raw = f"data: {json.dumps(payload)}\n\n"
+            if self.recorder:
+                self.recorder.put(scene_row(self.failures.run, self.seed, payload))
+                for event in hits:
+                    self.recorder.put(next(contact_rows(event)))
+                for item in self.outcomes.new:
+                    self.recorder.put(row(self.failures.run,self.seed,"outcome",item["sim_ns"],
+                                          item["truck"],seq=item["seq"],detail=item))
             subs = list(self._subscribers)
-        # Fan out SSE outside the sim lock so HTTP controls stay instant.
-        for q in subs:
-            try:
-                q.put_nowait(raw)
-            except queue.Full:
-                pass
+            floor = list(self._floor) if self.sim.tick % 20 == 0 else []
+        for subs, frame in ((subs, payload), (floor, floor_frame(payload) if floor else None)):
+            if not subs:
+                continue
+            raw = f"data: {json.dumps(frame, allow_nan=False, separators=(',', ':'))}\n\n"
+            for q in subs:
+                try:
+                    q.put_nowait(raw)
+                except queue.Full:
+                    # Full pose frames are independent. A slow client can skip to the latest.
+                    try:
+                        q.get_nowait()
+                    except queue.Empty:
+                        pass
+                    q.put_nowait(raw)
         return payload
 
-    def subscribe(self) -> queue.Queue[str]:
-        q: queue.Queue[str] = queue.Queue(maxsize=32)
+    def subscribe(self, floor=False) -> queue.Queue[str]:
+        q: queue.Queue[str] = queue.Queue(maxsize=3)
         with self._lock:
-            self._subscribers.append(q)
+            (self._floor if floor else self._subscribers).append(q)
         return q
 
     def unsubscribe(self, q: queue.Queue[str]) -> None:
         with self._lock:
+            if q in self._floor:
+                self._floor.remove(q)
             if q in self._subscribers:
                 self._subscribers.remove(q)
 
     def _run_loop(self) -> None:
+        deadline = time.perf_counter()
         while not self._stop_evt.is_set():
-            t0 = time.perf_counter()
             try:
                 self.step_once()
             except Exception:
-                pass
-            dt = time.perf_counter() - t0
-            sleep_s = max(0.025, 0.06 - dt)
-            self._stop_evt.wait(sleep_s)
+                logger.exception("Warehouse step failed")
+                self._stop_evt.wait(1.0)
+                continue
+            now = time.perf_counter()
+            deadline = max(now - 0.1, deadline + 0.05)
+            self._stop_evt.wait(max(0.0, deadline - now))
 
     def shutdown(self) -> None:
         self._stop_evt.set()
         if self._thread is not None:
             self._thread.join(timeout=2.0)
         with self._lock:
-            self.emu.close()
+            for driver in self.drivers:
+                driver.emu.close()
+            recorder, self.recorder = self.recorder, None
+            if recorder:
+                recorder.put(row(self.failures.run, self.seed, "run_end", self.sim.sim_ns, detail={
+                    "deliveries": self.shift.counts, "contacts": self.failures.count,
+                    "scores": [d.trace.scores() for d in self.drivers], "dropped": recorder.dropped,
+                    "outcomes": [self.outcomes.summary(i) for i in range(len(self.drivers))],
+                }))
+        if recorder:
+            recorder.close()
 
 
 def make_handler(runtime: TwinRuntime):
@@ -463,39 +668,86 @@ def make_handler(runtime: TwinRuntime):
         def do_GET(self) -> None:
             parsed = urlparse(self.path)
             path = parsed.path
-            if path in ("/", "/index.html"):
-                return self._send_bytes((VIEWER_DIR / "index.html").read_bytes(), "text/html; charset=utf-8")
+            if path in ("/", "/index.html", "/forklift"):
+                page = (
+                    (LAB_DIR / "index.html")
+                    .read_text()
+                    .replace("<!-- page metadata -->", "<title>Pollen Twin · JEPA simulation</title>")
+                )
+                return self._send_bytes(page.encode(), "text/html; charset=utf-8")
             if path == "/style.css":
-                return self._send_bytes((VIEWER_DIR / "style.css").read_bytes(), "text/css; charset=utf-8")
+                base = (REPO_ROOT / "src/style.css").read_text().split("#dock{", 1)[0]
+                css = base + (LAB_DIR / "style.css").read_text() + (VIEWER_DIR / "style.css").read_text()
+                return self._send_bytes(css.encode(), "text/css; charset=utf-8")
             if path == "/app.js":
-                return self._send_bytes((VIEWER_DIR / "app.js").read_bytes(), "application/javascript; charset=utf-8")
-            if path == "/vendor/three.module.js" and THREE_PATH.exists():
-                return self._send_bytes(THREE_PATH.read_bytes(), "application/javascript; charset=utf-8")
-            if path == "/vendor/three.core.js" and THREE_CORE_PATH.exists():
-                return self._send_bytes(THREE_CORE_PATH.read_bytes(), "application/javascript; charset=utf-8")
+                compiled = VIEWER_DIR / "bundle.js"
+                if compiled.is_file():
+                    return self._send_bytes(compiled.read_bytes(), "application/javascript; charset=utf-8")
+                bundle = subprocess.check_output(
+                    [
+                        str(REPO_ROOT / "node_modules/.bin/esbuild"),
+                        str(VIEWER_DIR / "app.js"),
+                        "--bundle",
+                        "--minify",
+                        "--target=es2021",
+                        "--loader:.html=text",
+                    ],
+                    cwd=REPO_ROOT,
+                )
+                return self._send_bytes(bundle, "application/javascript; charset=utf-8")
+            if path in FONT_PATHS and FONT_PATHS[path].exists():
+                return self._send_bytes(FONT_PATHS[path].read_bytes(), "font/woff2")
+            if path in ("/favicon.ico", "/pollen.svg"):
+                return self._send_bytes((LAB_DIR / "previews/pollen.svg").read_bytes(), "image/svg+xml")
             if path == "/api/snapshot":
                 return self._send_json(runtime.snapshot_payload())
-            if path == "/api/events":
+            if path == "/api/failures":
+                return self._send_json(runtime.failure_payload())
+            if path == "/api/comparison":
+                return self._send_json(runtime.comparison_payload())
+            if path == "/api/rotations":
+                return self._send_bytes(COMPARISON.read_bytes() if COMPARISON.exists() else b"{}",
+                                        "application/json; charset=utf-8")
+            if path == "/api/recording":
+                recorder = runtime.recorder
+                return self._send_json({"enabled": bool(recorder), **(recorder.status() if recorder else {})})
+            if path in ("/api/events", "/api/floor"):
+                floor = path == "/api/floor"
                 self.send_response(HTTPStatus.OK)
                 self.send_header("Content-Type", "text/event-stream")
                 self.send_header("Cache-Control", "no-cache")
-                self.send_header("Connection", "keep-alive")
+                self.send_header("Vary", "Accept-Encoding")
+                accepts = {part.strip().lower() for part in self.headers.get("Accept-Encoding", "").split(",")}
+                encoder = None
+                if "gzip" in accepts:
+                    self.send_header("Content-Encoding", "gzip")
+                    encoder = zlib.compressobj(level=1, wbits=31)
                 self.end_headers()
-                q = runtime.subscribe()
-                try:
-                    snap = json.dumps(runtime.snapshot_payload())
-                    self.wfile.write(f"event: snapshot\ndata: {snap}\n\n".encode("utf-8"))
+
+                def send_event(message):
+                    # Successive frames have very similar data. Stream each
+                    # immediately, keeping a dictionary per spectator so
+                    # skipped frames and reconnects remain independent.
+                    chunk = message.encode("utf-8")
+                    if encoder:
+                        chunk = encoder.compress(chunk) + encoder.flush(zlib.Z_SYNC_FLUSH)
+                    self.wfile.write(chunk)
                     self.wfile.flush()
-                    while True:
+
+                q = runtime.subscribe(floor)
+                try:
+                    snapshot = runtime.snapshot_payload()
+                    snap = json.dumps(floor_frame(snapshot) if floor else snapshot)
+                    send_event(f"event: snapshot\ndata: {snap}\n\n")
+                    while not runtime._stop_evt.is_set():
                         try:
-                            msg = q.get(timeout=5.0)
-                            self.wfile.write(msg.encode("utf-8"))
-                            self.wfile.flush()
+                            send_event(q.get(timeout=5.0))
                         except queue.Empty:
-                            self.wfile.write(b": keepalive\n\n")
-                            self.wfile.flush()
+                            send_event(": keepalive\n\n")
+                    if encoder:
+                        self.wfile.write(encoder.flush())
                 except (BrokenPipeError, ConnectionResetError, OSError):
-                    pass
+                    self.close_connection = True
                 finally:
                     runtime.unsubscribe(q)
                 return
@@ -507,14 +759,24 @@ def make_handler(runtime: TwinRuntime):
             raw = self.rfile.read(min(length, 65536)) if length > 0 else b"{}"
             try:
                 body = json.loads(raw.decode("utf-8"))
-            except Exception:
+            except (ValueError, UnicodeError):
                 return self._send_json({"error": "Invalid JSON"}, 400)
+            if parsed.path == "/internal/supply":
+                if (self.headers.get("Origin") or self.headers.get("X-Pollen") != "supply"
+                        or self.headers.get_content_type() != "application/json"):
+                    return self._send_json({}, 403)
+                try:
+                    with runtime._lock:
+                        receipt = runtime.desk.request(body, runtime.sim.sim_ns)
+                except ValueError:
+                    return self._send_json({}, 400)
+                except RuntimeError:
+                    return self._send_json({}, 409)
+                return self._send_json(receipt)
             if parsed.path == "/api/disturbance":
                 rec = runtime.submit_disturbance(body)
                 status = 200 if rec.get("status") in ("accepted", "duplicate") else 422
                 return self._send_json(rec, status)
-            if parsed.path == "/api/control":
-                return self._send_json(runtime.apply_control(body))
             self._send_json({"error": "Not found"}, 404)
 
     return Handler
@@ -522,15 +784,22 @@ def make_handler(runtime: TwinRuntime):
 
 def main() -> None:
     port = int(os.environ.get("POLLEN_TWIN_PORT", "18455"))
-    runtime = TwinRuntime()
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(runtime))
-    print(f"Pollen Digital Twin viewer listening on http://127.0.0.1:{port}/", flush=True)
+    host = os.environ.get("POLLEN_TWIN_HOST", "127.0.0.1")
+    failures = Path(os.environ.get("POLLEN_FAILURE_DIR", ROBOTICS_DIR / "artifacts" / "failures"))
+    runtime = TwinRuntime(failure_dir=failures, recorder=configured_recorder())
+
+    def stop(*_):
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, stop)
     try:
-        server.serve_forever()
+        server = ThreadingHTTPServer((host, port), make_handler(runtime))
+        print(f"Pollen warehouse listening on http://{host}:{port}/", flush=True)
+        with server:
+            server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
-        server.server_close()
         runtime.shutdown()
 
 

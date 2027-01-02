@@ -17,7 +17,7 @@ export function input(data){
   return {hazard,remedy,custom};
 }
 export function initial(){
-  return upgrade({now:480,speed:1,paused:false,room:4,move:null,wait:0,health:100,hand:null,bench:[],stage:'idle',
+  return upgrade({fleet:true,now:480,speed:1,paused:false,room:4,move:null,wait:0,health:100,hand:null,bench:[],stage:'idle',
     speech:'I’m charging between greenhouse checks.',speaker:'Dock',run:null,job:null,notes:[],reports:[],events:[],queue:[],lastScene:null});
 }
 export function upgrade(s){
@@ -95,7 +95,7 @@ export function promptFor(s){
       if(s.room!==3||s.move||!r.verified)break;
       return {lastObservedBoxes:r.seenStock,capacity,shortages:r.shortages,previousNote:s.stockNote};
     case 'dispatch':
-      if(!at(s,5)||s.gear||s.hand||s.lift||!parts.includes(r.restockPart)||s.stock[r.restockPart]>=capacity)break;
+      if(s.fleet||!at(s,5)||s.gear||s.hand||s.lift||!parts.includes(r.restockPart)||s.stock[r.restockPart]>=capacity)break;
       return {target:r.restockPart,bays:bays.map(({bay,part})=>({bay,part})),forklift:'parked',belt:'clear',
         forecasts:(s.layout.debris?optionsFor:choices)(s.layout,bays.find(b=>b.part===r.restockPart).bay)};
     case 'reflect':
@@ -216,7 +216,7 @@ function finish(s){
   const report={id:r.id,automatic:!!r.automatic,reusedArt:!!r.reusedArt,hazard:r.hazard,remedy:r.remedy,custom:r.custom,started:r.started,ended:Date.now(),
     duration:+(r.finished-r.start).toFixed(2),speeds:r.speeds,seconds:+r.elapsed.toFixed(1),low:Math.floor(r.minHealth),
     trips:r.steps,blocks:r.blocks,stockStart:r.startingStock,stockEnd:{...s.stock},supplyPlan:r.decision,
-    collisions:r.collisions??0,shortages:r.shortages,deposits:r.deposits,dispatches:r.dispatches,...(r.mining?{mining:r.mining,blasts:r.blasts}:{}),stockNote:s.stockNote,returns:r.returns,attempts:r.failed.length+1,wrong:r.failed,checks:r.checks,bin:{...s.bin},
+    collisions:r.dispatches.some(d=>d.order)?null:r.collisions??0,shortages:r.shortages,deposits:r.deposits,dispatches:r.dispatches,...(r.mining?{mining:r.mining,blasts:r.blasts}:{}),stockNote:s.stockNote,returns:r.returns,attempts:r.failed.length+1,wrong:r.failed,checks:r.checks,bin:{...s.bin},
     recovered:r.verified-r.full>=hold-eps,plans:r.plans,log:r.log,calls:r.calls,usage:r.usage,memory:r.memory,
     note:observed(s),notes:structuredClone(s.notes)};
   s.reports.unshift(report);s.reports=s.reports.slice(0,40);s.queue.push({report,db:false,trace:false});
@@ -294,13 +294,13 @@ function step(s,dt){
   }
   if(m.leg==='hatch'){
     if(!equal(s.pos,pickup)||s.room!==5||s.hand||s.gear||s.lift?.phase!=='ready'||
-       liftPose(s.lift,s.now).phase!=='ready')throw Error('Pickup hatch is locked');
+       (s.fleet?!validReceipt(s.lift,s.lift.receipt):liftPose(s.lift,s.now).phase!=='ready'))throw Error('Pickup hatch is locked');
     const part=s.lift.part;
     if(s.lift.pilot?.match){
       advanceMatch(s.lift,s.lift.pilot,s.now-s.lift.started,s.layout);
       s.playAnchor=handoff(s.lift.pilot,s.now);
     }
-    s.hand={part,box:true,pickedAt:s.now};s.lift=null;
+    s.hand={part,box:true,pickedAt:s.now,...(s.fleet?{order:s.lift.order}:{})};s.lift=null;
     s.run.dispatches.at(-1).collected=s.now;
     say(s,`I’ve got one box of ${part.toLowerCase()}. Back to storage.`,'Warehouse');
     s.wait=.65;return;
@@ -322,7 +322,7 @@ export function deposit(s){
   if(!at(s,2)||!parts.includes(part)||s.hand?.parts?.length>1||s.stock[part]>=capacity||
       s.gear!==(s.hand.box?null:'bag'))throw Error('Unload one item at its shelf');
   s.stock[part]++;s.run.seenStock={...s.stock};
-  if(s.hand.box)s.run.deposits.push({part,at:s.now});
+  if(s.hand.box)s.run.deposits.push({part,at:s.now,...(s.hand.order?{order:s.hand.order}:{})});
   if(s.hand.back)s.run.returns++;
   s.hand=null;s.wait=.45;say(s,`I stored the ${part.toLowerCase()}. The box holds ${s.stock[part]} of 10.`,'Supply room');
 }
@@ -369,6 +369,62 @@ function operate(s){
     say(s,'Parked. I can collect the box now.','Warehouse');
   }
 }
+// Pending pre-fleet trips have no physical receipt. Return to the console
+// and resubmit them. A box already in Pip's hands stays there.
+export function connectWarehouse(s){
+  s.fleet=true;
+  if(!s.ticket&&!s.lift?.trial&&s.job?.type!=='dispatch')return;
+  if(s.lift?.trial&&s.run?.dispatches.at(-1))s.run.dispatches.at(-1).cancelled=s.now;
+  s.ticket=s.lift=s.move=null;
+  if(s.job?.type==='dispatch')s.job=null;
+  s.room=5;s.pos=doors[5];s.wait=0;
+}
+function validReceipt(lift,event){
+  return event?.order===lift.order&&event.part===lift.part&&event.phase==='ready'&&
+    Number.isInteger(event.truck)&&event.truck>=1&&event.truck<=3&&Number.isInteger(event.lot)&&event.lot>0&&
+    typeof event.run==='string'&&event.run.length>0&&
+    [event.requested,event.picked,event.received,event.cleared].every(Number.isSafeInteger)&&
+    event.requested>=0&&event.requested<event.picked&&event.picked<event.received&&event.received<event.cleared&&
+    ['A12-B04','C08-D06','E02-F10'][event.truck-1]===event.pickup+'-'+event.drop;
+}
+export function updateShipment(s,event){
+  const lift=s.lift,log=s.run?.dispatches.at(-1);
+  if(!lift?.order||lift.receipt||log?.order!==lift.order||lift.part!==s.run.restockPart)return false;
+  const ok=event?.order===lift.order&&event.part===lift.part&&
+    (['queued','assigned','carrying','unloading','retry'].includes(event.phase)||validReceipt(lift,event));
+  const phase=ok?event.phase:'offline',truck=ok?event.truck:null;
+  if(phase===lift.phase&&truck===lift.truck&&(!ok||event.attempts===lift.attempts))return false;
+  Object.assign(lift,{phase,truck,bay:ok?event.pickup:null,drop:ok?event.drop:null});
+  if(ok){
+    lift.attempts=event.attempts;
+    lift.problem=event.problem;
+    log.shipment=event;
+    log.commands=['Request '+lift.part,...(truck?['Truck '+truck, event.pickup+' → '+event.drop]:[])];
+  }
+  const part=lift.part.toLowerCase();
+  if(phase==='ready'){
+    lift.receipt=event;lift.phase='belt';lift.arrived=s.now;
+    log.loaded=s.now;log.commands.push('Hatch');
+    say(s,'Truck '+truck+' cleared '+event.drop+'. Sending the '+part+' to the hatch.','Warehouse');
+  }else if(phase!=='queued'){
+    say(s,({
+      offline:'Waiting for the warehouse to reconnect. The hatch stays locked.',
+      retry:'The delivery couldn’t be confirmed. I’ll wait for another pallet.',
+      assigned:'Truck '+truck+' is collecting '+part+' at '+lift.bay+'.',
+      carrying:'Truck '+truck+' is carrying '+part+' to '+lift.drop+'.',
+      unloading:'The pallet is on '+lift.drop+'. Waiting for the forks to clear.'
+    })[phase],'Warehouse');
+  }
+  return true;
+}
+function awaitShipment(s){
+  const lift=s.lift;
+  if(!at(s,5)||s.hand||s.gear||lift.part!==s.run.restockPart)throw Error('Operator must stay at the console');
+  if(!validReceipt(lift,lift.receipt))return;
+  if(s.now-lift.arrived<1.6)return;
+  lift.phase='ready';
+  beginWalk(s,5,blocks(doors[5],pickup),'hatch');
+}
 function supply(s){
   const r=s.run,part=r.restockPart;
   if(s.hand?.box){
@@ -384,9 +440,16 @@ function supply(s){
   if(s.ticket){
     beginWalk(s,5,blocks([-2,-10],doors[5]),'load');return;
   }
-  if(s.lift){operate(s);return}
+  if(s.lift){if(s.fleet)awaitShipment(s);else operate(s);return}
   if(equip(s,null))return;
   if(route(s,5,`I’ll use the warehouse computer to fetch ${part.toLowerCase()}.`))return;
+  if(s.fleet){
+    const order=r.id+'-'+(r.dispatches.length+1);
+    s.lift={order,part,phase:'queued',started:s.now};
+    r.dispatches.push({order,part,at:s.now,commands:['Request '+part],trials:[]});
+    say(s,'One box of '+part.toLowerCase()+' requested. Waiting for a free truck.','Warehouse');
+    return;
+  }
   if(s.layout.changed&&Date.now()<s.layout.changed+5000){s.wait=.4;return}
   if(s.layout.debris&&!optionsFor(s.layout,bays.find(b=>b.part===part).bay).length){
     if(s.noRoute!==s.layout.epoch)say(s,'No safe route. I’ll wait for the next reset.','Warehouse');

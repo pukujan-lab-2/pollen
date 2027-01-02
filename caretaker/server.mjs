@@ -1,9 +1,7 @@
 import {pageHTML,robots,sitemap,previews} from './seo.mjs';
 import {submissionLog} from './submissions.mjs';
 import {nextAudience} from './audience.mjs';
-import {sharedShift} from './trials.mjs';
-import {warehouseClock} from './warehouse-clock.mjs';
-import {syncLayout,examples} from './dispatch.mjs';
+import {dispatcher,warehouseRequest} from './fleet.mjs';
 import http from 'node:http';
 import {admission} from './admission.mjs';
 import {feed} from './stream.mjs';
@@ -11,7 +9,7 @@ import {journal} from './journal.mjs';
 import {mailbox} from './mailbox.mjs';
 import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {accept,initial,upgrade,meterStart,meterResponse,promptFor,publicState,practiceClock,tick,parts,tools} from './world.mjs';
+import {connectWarehouse,accept,initial,upgrade,meterStart,meterResponse,promptFor,publicState,practiceClock,tick,parts,tools} from './world.mjs';
 import {ask,sceneSpec,modelForAttempt,fallback} from './mistral.mjs';
 import {restore,publish} from './octo.mjs';
 process.chdir(fileURLToPath(new URL('.',import.meta.url)));
@@ -20,13 +18,15 @@ const port=Number(process.env.POLLEN_PORT||(hosted?8080:18442)),host=hosted?'0.0
 const origin=hosted?process.env.POLLEN_PUBLIC_ORIGIN:`http://${host}:${port}`;
 const allowedHost=new URL(origin).host;
 if(hosted&&(!origin.startsWith('https://')||new URL(origin).origin!==origin))throw Error('Expected a public HTTPS origin');
-const stateFile=hosted?'.state/public-lab.json':'.state/lab.json';
+const twin=process.env.POLLEN_TWIN_URL||'http://127.0.0.1:18455';
+const offline=!hosted&&process.env.POLLEN_OFFLINE==='1';
+const stateFile=hosted?'.state/public-lab.json':offline?'.state/offline-lab.json':'.state/lab.json';
 fs.mkdirSync('.state',{recursive:true,mode:0o700});
 const s=fs.existsSync(stateFile)?upgrade(JSON.parse(fs.readFileSync(stateFile,'utf8'))):initial();
 const submissions=submissionLog(s.submissions,hosted);
 delete s.submissions;
 // A legacy checkpoint can contain a viewer pause, altered speed or a manual retry prompt.
-s.paused=false;s.speed=1;syncLayout(s,Date.now(),sharedShift);
+s.paused=false;s.speed=1;connectWarehouse(s);
 if(s.job&&(!s.job.nextTry||!s.job.model)){
   s.job={type:s.job.type,attempt:0};
 }
@@ -44,7 +44,7 @@ let busy=false,syncing=false,retryAfter=0,dbReady=false;
 async function sync(){
   // The prepared public instance owns its own volume. Never load private Mac
   // notebook history, account credentials or reports into a public lab.
-  if(hosted)return;
+  if(hosted||offline)return;
   if(syncing||Date.now()<retryAfter||dbReady&&!s.queue.length)return;
   syncing=true;
   try{
@@ -99,14 +99,14 @@ async function think(){
 const live=feed(snapshot),broadcast=live.publish;
 const gate=admission(s,{hosted,ask,notify:broadcast});
 const practice=practiceClock(s);
-const warehouse=warehouseClock(s);
+const pollSupply=dispatcher(twin,s,save,broadcast);
 function updateAudience(){
   const now=Date.now();
   if(!s.labAudience||now>=s.labAudience.nextAt)s.labAudience=nextAudience(s.labAudience,Math.random,now);
 }
 updateAudience();
 const mail=mailbox(s,{ask,save,notify:broadcast});
-function snapshot(){return {...publicState(s),...warehouse.frame(),speaking,reviewing:gate.reviewing,hosted,dbReady}}
+function snapshot(){return {...publicState(s),speaking,reviewing:gate.reviewing,hosted,dbReady}}
 const fontPaths={Manrope:'@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2',Space:'@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2',Plex:'@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2'};
 let js,buildTime=0,forkModel;
 async function modelBundle(){
@@ -118,7 +118,7 @@ async function modelBundle(){
 async function script(){
   // Production has a prebuilt browser bundle. No compiler in the runtime image.
   if(hosted)return js??=fs.readFileSync('../public/app.js');
-  const stamp=Math.max(...['view.js','speech.mjs','motion.mjs','stream.mjs','workshop.js','app.js','art.js','grid.mjs','warehouse.js','parcel-view.js','qr.mjs','slots.mjs','play.mjs','match.mjs','crossing.mjs','inspector.mjs','walker-model.mjs','worker-weights.mjs','person.js','reroute.mjs','fulfillment.mjs','dialogue.js','journal.js','effects.mjs','acoustics.mjs','spatial.mjs','protection.mjs','impact-view.js','fork-view.js','ball-view.js','sensor-report.js','throw.mjs','arena.mjs','camera.js','suggestions.js','trial-report.js','floor-editor.js','truck-hud.js','traffic.js','tour.js','dynamics.mjs','optics.mjs'].map(f=>fs.statSync(f).mtimeMs));
+  const stamp=Math.max(...['hall.js','warehouse-floor.js','view.js','speech.mjs','motion.mjs','stream.mjs','workshop.js','app.js','art.js','grid.mjs','warehouse.js','parcel-view.js','qr.mjs','slots.mjs','play.mjs','match.mjs','crossing.mjs','inspector.mjs','walker-model.mjs','worker-weights.mjs','person.js','reroute.mjs','fulfillment.mjs','dialogue.js','journal.js','effects.mjs','acoustics.mjs','spatial.mjs','protection.mjs','impact-view.js','fork-view.js','ball-view.js','sensor-report.js','throw.mjs','arena.mjs','camera.js','suggestions.js','trial-report.js','floor-editor.js','truck-hud.js','traffic.js','tour.js','dynamics.mjs','optics.mjs'].map(f=>fs.statSync(f).mtimeMs));
   if(!js||stamp>buildTime){
     const {build}=await import('esbuild');
     js=(await build({absWorkingDir:process.cwd(),entryPoints:['app.js'],bundle:true,minify:true,format:'iife',write:false,target:'es2021'})).outputFiles[0].contents;
@@ -139,6 +139,7 @@ const server=http.createServer(async(req,res)=>{
   if(req.headers.host!==allowedHost||req.headers.origin&&req.headers.origin!==origin)return json({},403);
   try{
     const path=req.url.split('?')[0];
+    if(warehouseRequest(twin,req,res,path))return;
     if(req.method==='POST'&&path==='/control'){
       if(hosted&&req.headers.origin!==origin)return json({},403);
       if(req.headers['content-type']!=='application/json'||req.headers['x-pollen']!=='lab')return json({},403);
@@ -153,7 +154,8 @@ const server=http.createServer(async(req,res)=>{
     // Only these exact, public routes support HEAD. Never subscribe a crawler to the feed.
     if(req.method==='GET'||req.method==='HEAD'){
       if(path==='/'||path==='/forklift'){
-        return send(200,'text/html;charset=utf-8',pageHTML(fs.readFileSync('index.html','utf8'),path,origin));
+        const html=pageHTML(fs.readFileSync('index.html','utf8'),path,origin);
+        return send(200,'text/html;charset=utf-8',path==='/'?html:html.replace('/app.js?', '/fleet.js?').replace('/style.css?', '/fleet.css?'));
       }
       if(path==='/forklift/'){
         res.writeHead(308,{Location:'/forklift'});return res.end();
@@ -186,11 +188,9 @@ const server=http.createServer(async(req,res)=>{
       return json(result);
     }
     if(path==='/setup')return json({model:modelForAttempt(1),fallback,parts,tools,preview:s.lastScene});
-    if(path==='/warehouse'){
-      const response=warehouse.page(new URL(req.url,origin).searchParams);
-      return json(response,response?200:400);
+    if(path==='/warehouse'||path==='/forklift.json'){
+      return json({warehouse:'/forklift',snapshot:'/api/snapshot',shipment:s.lift??null});
     }
-    if(path==='/forklift.json')return json(examples());
     if(path==='/fork-model.js')return send(200,'text/javascript',await modelBundle());
     if(path==='/app.js')return send(200,'text/javascript',await script());
     if(path==='/style.css')return send(200,'text/css',fs.readFileSync('../src/style.css','utf8').split('#dock{')[0]+fs.readFileSync('style.css','utf8'));
@@ -208,12 +208,12 @@ server.listen(port,host,()=>{
   setInterval(()=>{
     const now=performance.now(),delta=Math.min(30,(now-last)/1000);last=now;
     const phase=s.lift?.phase,reason=s.lift?.pilot?.reason,said=s.lineId;
-    const was=s.stage,walking=s.move,hand=s.hand,gear=s.gear,job=s.job;syncLayout(s,Date.now(),sharedShift);warehouse.scan();tick(s,delta);
+    const was=s.stage,walking=s.move,hand=s.hand,gear=s.gear,job=s.job;tick(s,delta);void pollSupply();
     updateAudience();
-    practice.poll(live.viewers,gate.reviewing);
-    void mail.poll(gate.reviewing);
+    if(!offline)practice.poll(live.viewers,gate.reviewing);
+    if(!offline)void mail.poll(gate.reviewing);
     if(s.stage!==was||phase!==s.lift?.phase||now-checkpoint>(s.run?1000:15000)){save();checkpoint=now}
-    think();sync();
+    if(!offline)think();sync();
     // A route, pickup, tool change, lift, decision or arrival is immediate.
     // Between events each client walks the route from its last clock sample.
     if(reason!==s.lift?.pilot?.reason||phase!==s.lift?.phase||said!==s.lineId||was!==s.stage||walking!==s.move||hand!==s.hand||gear!==s.gear||job!==s.job||now-lastFrame>=990){

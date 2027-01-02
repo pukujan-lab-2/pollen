@@ -4,8 +4,6 @@ import {inventory,seal} from './parcel-view.js';
 import {damageMarkers} from './impact-view.js';
 import {across,side,rise,channel,beam,reach} from './slots.mjs';
 import {patrol} from './person.js';
-import {homePlayers} from './match.mjs';
-import {deliveryPose} from './crossing.mjs';
 import {traffic,routeLines,stripedBox,sharedBall,loadPose} from './traffic.js';
 import {bays,aisle,shelfZ,hatchZ,dockingPoint,deepZ} from './fulfillment.mjs';
 
@@ -32,7 +30,7 @@ function backpackRack(scene,bot){
   worn.position.set(0,.93,-.49);worn.rotation.y=pi;worn.scale.setScalar(.82);
   return gear=>{stored.visible=gear!=='bag';worn.visible=!stored.visible};
 }
-function carton(p,c,x=0,y=0,z=0){
+export function carton(p,c,x=0,y=0,z=0){
   const g=group(p,x,y,z);
   box(g,0,.34,0,.87,.67,.8,c,.037);
   box(g,0,.661,0,.9,.05,.823,c,.012);
@@ -208,14 +206,14 @@ function booth(scene){
     screen.position.y=1.28+Math.max(0,aisle-(pose?.z??aisle))*.17;
   };
 }
-function forklift(scene,twin){
-  const safety=twin?'#25d8fc':'#ffb126';
+export function forklift(scene,twin,live=false,paint){
+  const safety=paint??(twin?'#25d8fc':'#ffb126');
   const base=group(scene,0,0,aisle),frame=group(base);
   aura(frame,0,.098,0,2.53,3.52,'#000000',.82);
   box(frame,0,.45,-.1,1.09,.47,1.51,ink,.095);
   box(frame,0,.68,-.21,1.16,.46,1.39,safety,.129);
   box(frame,0,.365,-.83,1.12,.22,.22,dark,.049);
-  box(frame,0,.86,-.53,1.06,.24,.68,twin?'#3caded':'#f79921',.085);
+  box(frame,0,.86,-.53,1.06,.24,.68,paint??(twin?'#3caded':'#f79921'),.085);
   box(frame,0,.82,-.05,.86,.19,.83,dark,.034);
   box(frame,0,1.02,-.28,.63,.43,.18,'#34466a',.05).rotation.x=-.13;
   const wheels=[];
@@ -261,10 +259,26 @@ function forklift(scene,twin){
     batch(jaw);return jaw;
   });
   const clampRing=ring(base,0,.12,reach,.63,.036,mint);
-  base.traverse(o=>o.castShadow=false);
+  const extension=group(base);
+  if(live){
+    for(const s of [-1,1]){
+      cyl(extension,s*.34,1.04,.69,.035,1.64,chrome,10);
+      box(extension,s*.4,1.05,.746,.077,1.71,.09,dark);
+    }
+    box(extension,0,1.91,.72,.91,.08,.1,rail);
+    for(const wheel of wheels)wheel.rotation.order='YXZ';
+    forks.position.z=.316;
+    batch(extension);
+  }else base.traverse(o=>o.castShadow=false);
   return (pose,now)=>{
     base.position.set(pose?.x??0,0,pose?.z??aisle);base.rotation.y=pose?.yaw??0;
     forks.position.y=pose?.h??.31;
+    if(live){
+      base.position.y=pose.heave;
+      base.rotation.set(pose.pitch,pose.yaw,pose.roll,'YXZ');
+      extension.position.y=Math.max(0,pose.h-1.42);
+      for(const wheel of wheels)if(wheel.position.z<0)wheel.rotation.y=-pose.steer;
+    }
     const grip=pose?.play?.recovery?0:pose?.play?.brace||0;
     clampRing.visible=grip>0;
     if(grip)clampRing.scale.setScalar(1.35-.35*grip);
@@ -401,35 +415,22 @@ export function depot(scene,twin,objects,shared=false){
     return cart;
   };
 }
-export function warehouseScene(scene,bot,objects){
-  const twin=depot(group(scene,-offset,0,backshift),true,objects,true);
-  const warehouse=depot(group(scene,offset,0,backshift),false,objects,true);
+export function warehouseScene(scene,bot){
   station(scene);
-  const sample=homePlayers();
   const rack=backpackRack(scene,bot),update=booth(scene),held=V();
-  const card=group(bot,0,1.15,-.6);
-  box(card,0,0,0,.78,.53,.095,'#096389',.05);
-  mark(card,'JEPA',0,.02,-.052,.89,'#64ffe1',pi);
   const payload=colors.map(c=>{
     const g=carton(scene,c);batch(g);g.traverse(o=>o.castShadow=false);return g;
   });
   return (s,now)=>{
     rack(s.gear);
-    const wall=(s.wall??0)+Math.max(0,performance.now()-(s.received??0));
-    const {yellow,twin:blue}=s.layout?.debris?sample(s,now,wall):{};
-    const pose=s.lift?(yellow??deliveryPose(s.lift,now)):null;
-    update(s.lift,pose);
-    card.visible=!!s.ticket?.carrying;
-    const elapsed=s.layout.changed?(wall-s.layout.changed)/1000:8;
-    const demoCart=blue?twin(blue.layout,blue.lift,blue.time,blue.pose,(wall-blue.layout.changed)/1000,true):
-      twin(s.layout,s.lift,now,yellow??pose,elapsed,true);
-    const cart=warehouse(s.layout,s.lift,now,yellow??pose,elapsed,false);
+    const belt=s.lift?.phase==='ready'?1:s.lift?.phase==='belt'?Math.max(0,Math.min(1,(now-s.lift.arrived)/1.6)):0;
+    update(s.lift,{belt});
     payload.forEach((box,i)=>{
-      const onBelt=!!pose&&pose.belt>=.55&&s.lift.part===parts[i];
+      const onBelt=belt>0&&s.lift.part===parts[i];
       box.visible=onBelt||!!s.hand?.box&&parts[i]===s.hand.part;
       if(!box.visible)return;
       if(onBelt){
-        box.position.set(2,.62,hatchZ-(1-pose.belt)*2.95);box.scale.setScalar(1);box.rotation.y=0;return;
+        box.position.set(2,.62,hatchZ-(1-belt)*1.59);box.scale.setScalar(1);box.rotation.y=0;return;
       }
       const t=s.hand.pickedAt==null?1:Math.min(1,Math.max(0,(now-s.hand.pickedAt)/.58));
       bot.localToWorld(held.set(0,.72,-.74));
@@ -437,6 +438,5 @@ export function warehouseScene(scene,bot,objects){
       box.position.y+=.94*Math.sin(t*pi);
       box.rotation.y=bot.rotation.y*t;box.scale.setScalar(1-.19*t);
     });
-    return {truck:pose,demo:blue?.pose,yellow,demoCart,cart};
   };
 }

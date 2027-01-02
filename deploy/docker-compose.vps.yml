@@ -14,19 +14,54 @@ services:
     environment:
       POLLEN_PUBLIC_ORIGIN: https://pollen.design-bakery.com
       POLLEN_PORT: "8080"
+      POLLEN_TWIN_URL: http://warehouse:18455
+    depends_on:
+      warehouse:
+        condition: service_healthy
     volumes:
       - state:/lab/caretaker/.state
-    networks: [edge, models]
+    networks: [edge, models, floor]
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 25s
       timeout: 5s
       retries: 3
       start_period: 5s
+  warehouse:
+    image: pollen-warehouse:${TAG:?Build both release images first}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+    pids_limit: 96
+    cpus: 1.5
+    networks: [floor]
+    environment:
+      POLLEN_FAILURE_DIR: /data/incidents
+    volumes:
+      - incidents:/data/incidents
+    tmpfs:
+      - /tmp:size=32m
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; import json; m=json.load(urlopen('http://127.0.0.1:18455/api/snapshot',timeout=4))['meta']; assert len(m['trucks'])==3 and all(t['ready'] for t in m['trucks'])"]
+      interval: 25s
+      timeout: 6s
+      retries: 3
+      start_period: 8s
 volumes:
+  incidents:
+    name: pollen-warehouse-incidents
   state:
     name: pollen-public-state
 networks:
+  floor:
+    internal: true
+    # All default Docker bridge address pools on this host are already in use.
+    ipam:
+      config:
+        - subnet: 10.250.44.0/28
   edge:
     name: study-os_edge
     external: true

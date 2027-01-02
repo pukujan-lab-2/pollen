@@ -24,7 +24,7 @@ export function gameBall(root){
     halo.visible=age<.45&&!hold;
     if(halo.visible){halo.position.set(b.x,.164,b.z);halo.scale.setScalar(1+age*1.7)}
   };
-  return {piece,draw};
+  return {piece,draw,spot};
 }
 export function sharedBall(scene){
   const root=group(scene),orb=gameBall(root);

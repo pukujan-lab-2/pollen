@@ -3,8 +3,8 @@
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- page metadata -->
 <link rel="icon" type="image/svg+xml" href="/pollen.svg">
-<link rel="stylesheet" href="/style.css?v=sensors1">
-<script defer src="/app.js?v=sensors1"></script></head>
+<link rel="stylesheet" href="/style.css?v=fleet2">
+<script defer src="/app.js?v=fleet2"></script></head>
 <body data-mode="map">
 <main id="lab">
   <section id="aboutPollen" aria-label="About this simulation">
@@ -33,7 +33,7 @@
   </div>
   <header>
     <button class="brand" data-camera="0" aria-label="Pollen home"><svg viewBox="0 0 50 50" id="mark" aria-hidden="true"></svg><span>pollen</span></button>
-    <a class="glass" id="tryJepa" href="/forklift"><i data-icon="video"></i>Try JEPA</a>
+    <a class="glass" id="tryJepa" href="/forklift"><i data-icon="video"></i>Warehouse</a>
     <div id="labAudience" data-nosnippet class="glass" title="Pip’s in-game audience" hidden><i data-icon="eye"></i><span id="audienceCount"></span></div>
     <button class="glass" id="aboutToggle" aria-controls="aboutPollen" aria-expanded="false">About</button>
     <div id="viewBar" class="glass">
@@ -41,7 +41,7 @@
       <button id="follow" data-camera="-1" aria-pressed="false"><i data-icon="bot"></i>Follow Pip</button>
     </div>
     <div id="actions">
-      <a href="/" id="backToLab" class="glass" hidden>Live lab <i data-icon="arrow"></i></a>
+      <a href="/" id="backToLab" class="glass" hidden>Back to Pip <i data-icon="arrow"></i></a>
       <button id="tourButton" class="glass" aria-controls="introTour" aria-label="Take the tour" title="Take the tour"><i data-icon="tour"></i><span>Tour</span></button>
       <button id="supplies" class="glass guide" data-camera="2" title="Supply levels" aria-label="Supply levels"><i data-icon="parts"></i><span id="stockCount">40 / 40</span></button>
       <button id="journal" title="Lab journal" aria-label="Lab journal" class="glass guide"><i data-icon="notebook"></i><span>Lab journal</span></button>
@@ -52,9 +52,9 @@
     <div class="row"><div id="introFace"></div><small id="introCount"></small><button id="introSkip">Skip tour</button></div>
     <div id="introArt" aria-hidden="true" hidden></div>
     <div aria-live="polite"><h2 id="introTitle"></h2><p id="introCopy"></p></div>
-    <div class="row"><button id="introPrevious">Back</button><a id="introLink" href="/forklift" hidden>Try JEPA</a><button id="introNext">Next</button></div>
+    <div class="row"><button id="introPrevious">Back</button><a id="introLink" href="/forklift" hidden>Warehouse</a><button id="introNext">Next</button></div>
   </section>
-  <a id="simPin" href="/forklift" aria-label="Open the JEPA room cameras" hidden><i data-icon="video"></i>JEPA</a>
+  <a id="simPin" href="/forklift" aria-label="Open live warehouse cameras" hidden><i data-icon="video"></i>JEPA</a>
   <a id="forkMeter" class="glass" href="/forklift#trials" hidden></a>
   <aside id="parcelCard" popover="auto" aria-label="Parcel QR code">
     <div class="row"><h2 id="parcelName"></h2><button class="icon" popovertarget="parcelCard" popovertargetaction="hide" aria-label="Close parcel"><i data-icon="x"></i></button></div>

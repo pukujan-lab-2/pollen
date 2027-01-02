@@ -1,1 +1,1 @@
-"""Dedicated isolated 3D digital twin viewer serving observer/v1 events over HTTP+SSE."""
+"""Pollen forklift lab adapter for the shared observer/v1 stream."""
