@@ -11,6 +11,8 @@ from robotics.sim.hall_layout import DOCKS, ENCOUNTER_M, ORDERS, RACKS, WALKERS
 # A visibility graph around the solid footprints. A path can use either
 # side of an island and cross any open floor, including the loading bays.
 BLOCKS = RACKS + [(x, y, 1.35, 0.62) for x, y, _ in DOCKS]
+# Centreline of the overlapping circles pedestrians steer around.
+TRUCK_SPINE = (-0.72, 0.15, 1.0, 1.62)
 
 
 def clear(a, b, gap, blocks=BLOCKS):
@@ -163,6 +165,8 @@ class Walker:
     path: list = field(default_factory=list)
     velocity: tuple = (0.0, 0.0)
     rush_until: float = 0.0
+    replan_at: float = 0.0
+    rush_after: float = 0.0
     pause_until: float = 0.0
     progress_at: float = 0.0
     best: float = math.inf
@@ -195,6 +199,19 @@ PACKING = [
     (48.0, -16.4),
     (15.0, 16.4),
 ]
+
+
+def pickup_stance(goal, trucks):
+    """Approach a loose box from its exposed side with the hands facing it."""
+    for x, y, yaw in trucks:
+        dx, dy = goal[0] - x, goal[1] - y
+        c, s = math.cos(yaw), math.sin(yaw)
+        along = max(TRUCK_SPINE[0], min(TRUCK_SPINE[-1], dx * c + dy * s))
+        dx, dy = dx - c * along, dy - s * along
+        d = math.hypot(dx, dy)
+        if 0.01 < d < 1.6:
+            return goal[0] + 0.60 * dx / d, goal[1] + 0.60 * dy / d
+    return goal
 
 
 @dataclass
@@ -255,7 +272,8 @@ class FloorOrder:
             w.path = []
             return
         if (not w.path or t - w.progress_at > 2.5) and t >= self.next_plan and distance > 0.79:
-            path = route(pos, off_shelf(goal, 0.51), 0.43)
+            stance = goal if w.carrying else pickup_stance(goal, trucks)
+            path = route(pos, off_shelf(stance, 0.51), 0.43)
             if path:
                 w.head_for(path, t)
             self.next_plan = t + 0.8
@@ -334,53 +352,76 @@ class FloorTraffic:
         self.ball_wait = 0.0
         self.fetcher = None
 
-    def choose(self, w, pos, truck, t):
+    def choose(self, w, pos, t, urgent=False):
+        """Pick a place to work. No vehicle position or driving command enters the draw."""
         rng = self.rng
         gap = 0.92 if w.role == "cart" else 0.41
         for _ in range(12):
             draw = rng.random()
-            if draw < 0.32 and w.role != "cart":
-                # Cut diagonally toward activity, wherever the work moved.
-                q = (truck[0] + rng.uniform(-8, 8), truck[1] + rng.uniform(-6, 6))
+            if draw < 0.30 and w.role != "cart":
+                # The destinations are packing tables and receiving stations,
+                # with room beside them for the workers handling actual parcels.
+                x, y = rng.choice(PACKING)
+                q = x + rng.uniform(-1.4, 1.4), y + rng.uniform(-1.0, 1.0)
             elif draw < 0.68:
                 x, y, width, depth = rng.choice(RACKS)
-                q = (x + rng.uniform(-width, width), y + rng.choice([-1, 1]) * (depth + gap + 0.65))
+                q = x + rng.uniform(-width, width), y + rng.choice([-1, 1]) * (depth + gap + 0.65)
             else:
-                q = (rng.uniform(0.5, 55), rng.uniform(-17.8, 17.8))
+                q = rng.uniform(0.5, 55), rng.uniform(-17.8, 17.8)
             if not (0 < q[0] < 56 and -18 < q[1] < 18 and math.dist(q, pos) > 4 and clear(q, q, gap)):
+                continue
+            if urgent and abs(q[1] - pos[1]) < 5:
                 continue
             path = route(pos, q, gap)
             if path:
                 w.head_for(path, t)
-                break
+                w.replan_at = t
+                return True
+        return False
 
     def hurry(self, sim, t, fast):
-        # Pull a nearby person out from whichever side of the moving truck
-        # they are on. A different encounter follows each blind approach.
-        i = self.rng.randrange(len(sim.trucks))
-        x, y, yaw = sim.forklift_pose(i)
-        if sim.data.ctrl[4 * i] * math.cos(yaw) + sim.data.ctrl[4 * i + 1] * math.sin(yaw) < 0:
-            yaw += math.pi
-        a, b = math.cos(yaw), math.sin(yaw)
-        pick = (x + 4.8 * a, y + 4.8 * b)
+        """Give one available adult an urgent errand across the hall."""
         candidates = [
-            (math.dist(sim.body_pos(w.name)[:2], pick) + self.rng.random() * 3, w)
+            w
             for w in self.people
-            if w.role not in ("cart", "child") and w.facing is None
+            if w.role not in ("cart", "child")
+            and not w.carrying
+            and w.facing is None
+            and w is not self.fetcher
+            and t >= max(w.rush_after, w.aside_until)
+            and (w.name not in self.orders or self.orders[w.name].ready > t)
         ]
-        for _, w in sorted(candidates, key=lambda z: z[0]):
+        self.rng.shuffle(candidates)
+        for w in candidates:
             pos = tuple(sim.body_pos(w.name)[:2])
-            side = -1 if (pos[1] - y) * a - (pos[0] - x) * b > 0 else 1
-            for _ in range(5):
-                d = self.rng.uniform(2.8, 7.6)
-                offset = side * self.rng.uniform(2.1, 6.5)
-                dest = (x + d * a - offset * b, y + d * b + offset * a)
-                if 0 < dest[0] < 56 and -18 < dest[1] < 18 and clear(dest, dest, 0.46):
-                    path = route(pos, dest)
-                    if path:
-                        w.head_for(path, t)
-                        w.rush_until = t + (7 if fast else 2.2)
-                        return
+            if self.choose(w, pos, t, urgent=True):
+                w.rush_until = t + (7 if fast else 2.2)
+                w.rush_after = w.rush_until + 8
+                return True
+        return False
+
+    @staticmethod
+    def avoid_trucks(w, pos, trucks, t):
+        """Replan at walking range before local avoidance wedges a worker against a rack."""
+        if not w.path or t < max(w.replan_at, w.aside_until):
+            return
+        w.replan_at = t + 0.35
+        gap = 0.96 if w.role == "cart" else 0.68 if w.carrying else 0.54
+        nearby = [q for q in trucks if math.dist(pos, q[:2]) < 6.0]
+        if not nearby:
+            return
+        obstacles = tuple(truck_blocks(nearby))
+        if clear(pos, w.path[0], gap, obstacles):
+            return
+        # Starting inside the padded rectangle calls for a step out, never a
+        # shortcut through the vehicle to an edge on the far side.
+        if not clear(pos, pos, gap, obstacles):
+            return
+        path, reaches = traffic_path(pos, w.path[-1], nearby, gap)
+        if reaches and path:
+            w.head_for(path, t)
+            w.rush_until = min(t, w.rush_until)
+            w.rush_after = max(w.rush_after, t + 4)
 
     def clear_ball(self, sim, t):
         """A nearby worker runs over to kick a stationary ball clear."""
@@ -435,7 +476,7 @@ class FloorTraffic:
         chassis = []
         for x, y, yaw in trucks:
             a, b = math.cos(yaw), math.sin(yaw)
-            chassis.extend((x + u * a, y + u * b, 0.7) for u in (-0.72, 0.15, 1.0, 1.62))
+            chassis.extend((x + u * a, y + u * b, 0.7) for u in TRUCK_SPINE)
         others = [(*sim.robot_pose(k)[:2], 0.65) for k in ("cleanup", "flagger")]
         current = {w.name: tuple(map(float, sim.body_pos(w.name)[:2])) for w in self.people}
         for w in self.people:
@@ -456,7 +497,8 @@ class FloorTraffic:
             if on_duty:
                 order.update(w, sim, pos, trucks, t)
             elif (not w.path and t >= w.pause_until) or (w.path and t - w.progress_at > 2.5):
-                self.choose(w, pos, self.rng.choice(trucks), t)
+                self.choose(w, pos, t)
+            self.avoid_trucks(w, pos, trucks, t)
             speed = min(w.pace, 1.48) if w.carrying else max(w.pace, 3.15 if w.rush_until > t else 0.0)
             vx = vy = 0.0
             if w.path:
@@ -471,7 +513,11 @@ class FloorTraffic:
             bodies = (
                 chassis
                 + others
-                + [(u, v, 0.82 if n == "other_cart" else 0.29) for n, (u, v) in current.items() if n != w.name]
+                + [
+                    (u, v, 0.82 if n == "other_cart" else 0.29)
+                    for n, (u, v) in current.items()
+                    if n != w.name
+                ]
             )
             for ox, oy, r in bodies:
                 dx, dy = px - ox, py - oy
@@ -525,14 +571,13 @@ class FloorTraffic:
                     c, s = math.cos(heading), math.sin(heading)
                     along, across = (px - tx) * c + (py - ty) * s, (py - ty) * c - (px - tx) * s
                     if -2.85 < along < 3.3 and abs(across) < 1.5:
-                        outward = math.copysign(1.0, across)
-                        for side in (outward, -outward):
-                            delta = side * (2.1 if cart else 1.82) - across
-                            end = (px - s * delta, py + c * delta)
-                            if clear(end, end, radius):
-                                w.aside = (-s * side, c * side)
-                                w.aside_until = t + max(1.0, abs(delta) / speed + 0.4)
-                                break
+                        # Never step through the truck if a rack blocks this side.
+                        side = math.copysign(1.0, across)
+                        delta = side * (2.1 if cart else 1.82) - across
+                        end = (px - s * delta, py + c * delta)
+                        if clear(end, end, radius):
+                            w.aside = (-s * side, c * side)
+                            w.aside_until = t + max(1.0, abs(delta) / speed + 0.4)
                         break
             if t < w.aside_until:
                 vx, vy = (speed * component for component in w.aside)
@@ -544,6 +589,19 @@ class FloorTraffic:
                     force = (radius + 0.33 - dist) * 9 / dist
                     vx += dx * force
                     vy += dy * force
+            # Crowd and shelf avoidance can undo an earlier yield. Limit the
+            # inward walking speed at the end, while keeping the sideways
+            # component. Physics still resolves impacts and vehicle motion.
+            for ox, oy, r in chassis:
+                dx, dy = px - ox, py - oy
+                dist = math.hypot(dx, dy)
+                if 0.001 < dist < r + radius + 1.1:
+                    nx, ny = dx / dist, dy / dist
+                    inward = -(vx * nx + vy * ny)
+                    limit = (dist - r - radius - 0.36) * 2.7
+                    correction = max(0.0, inward - limit)
+                    vx += nx * correction
+                    vy += ny * correction
             scale = max(1.0, math.hypot(vx, vy) / speed)
             oldx, oldy = w.velocity
             blend = 0.24 if cart else 0.49

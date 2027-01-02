@@ -105,10 +105,10 @@ class Shift:
         self.started[kind] = t
         if kind in ("crossing", "runner"):
             fast = kind == "runner"
-            self.traffic.hurry(sim, t, fast)
-            self.record(
-                t, kind, "A worker breaks into a sprint." if fast else "Someone cuts across the truck’s route."
-            )
+            if self.traffic.hurry(sim, t, fast):
+                self.record(
+                    t, kind, "A worker breaks into a sprint." if fast else "A worker cuts across the aisle."
+                )
         elif kind == "rack":
             self.rack_truck = self.rng.randrange(len(sim.trucks))
             x, y, yaw = sim.forklift_pose(self.rack_truck)

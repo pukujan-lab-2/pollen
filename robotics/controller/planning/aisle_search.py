@@ -10,6 +10,8 @@ from collections import deque
 
 import numpy as np
 
+from robotics.controller.clearance import NEAR_M
+
 
 def _surface(points, station, tangent, normal):
     delta = points - station
@@ -64,10 +66,14 @@ def bypass(path, start, hits, target):
             # Discs cover the chassis, carriage and pallet. Sample every ~30 cm.
             spine = curve[:-1:2]
             fwd = direction[::2]
-            swept = np.vstack([spine + length * fwd for length in (-0.85, 0.0, 0.84, 1.68)])
+            # Check the overhangs at both ends too. When steering back to
+            # the aisle centre the counterweight swings towards the rack.
+            swept = np.vstack([spine + length * fwd for length in (-1.19, -0.60, 0.0, 0.65, 1.30, 1.96)])
             diff = swept[:, None] - obstacles
             gap = float(np.sqrt(np.min(np.einsum("ijk,ijk->ij", diff, diff))))
-            if gap < 1.04:
+            # Load half-width, the independent guard's clearance and room
+            # for tracking error between scan samples.
+            if gap < 0.60 + NEAR_M + 0.25:
                 continue
             cost = float(ds.sum()) + 0.24 * width + 0.22 / (gap - 0.81)
             if cost < best:
