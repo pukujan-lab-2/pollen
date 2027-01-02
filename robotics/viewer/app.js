@@ -5,6 +5,7 @@ import {mountIcons,icon} from '../../caretaker/icons.js';
 import {tour} from '../../caretaker/tour.js';
 import {effects} from '../../caretaker/effects.mjs';
 import {gestures} from '../../caretaker/camera.js';
+import {subscribe} from '../../caretaker/stream.mjs';
 import {hall,fleetColors,observerFrame,interpolate} from '../../caretaker/hall.js';
 import {parts} from '../../caretaker/grid.mjs';
 import {sensorCharts} from './charts.js';
@@ -390,14 +391,15 @@ function start(){
     overhead.position.setFromSphericalCoords(distance,pi/2-tilt,yaw).add(cameraCenter);
     overhead.lookAt(cameraCenter);overhead.updateMatrixWorld();return overhead;
   }
-  const events=new EventSource('/api/events');
-  events.addEventListener('snapshot',event=>{
-    const snapshot=JSON.parse(event.data);
-    world??=hall(scene,snapshot.layout);
-    receive(snapshot);
+  subscribe('/api/events',{
+    snapshot(event){
+      const snapshot=JSON.parse(event.data);
+      world??=hall(scene,snapshot.layout);
+      receive(snapshot);
+    },
+    message(event){if(world)receive(JSON.parse(event.data))},
+    offline(){connected(false)}
   });
-  events.onmessage=event=>{if(world)receive(JSON.parse(event.data))};
-  events.onerror=()=>connected(false);
   function animate(now){
     requestAnimationFrame(animate);
     if(!current)return;

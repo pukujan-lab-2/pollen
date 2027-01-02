@@ -2,7 +2,7 @@ import {suggestions} from "./suggestions.js";
 import {icon,mountIcons} from './icons.js';
 import {tour} from './tour.js';
 import {view} from './view.js';
-import {mergeFrame} from './stream.mjs';
+import {mergeFrame,subscribe} from './stream.mjs';
 import {motionBuffer} from './motion.mjs';
 import {animate,draw} from './art.js';
 const $=id=>document.getElementById(id);
@@ -41,8 +41,7 @@ async function setup(){
     };
   }
   if(preview){$('hazard').value=preview.hazard;$('remedy').value=preview.remedy}
-  const events=new EventSource('/events?v=4');
-  events.onmessage=e=>{
+  const message=e=>{
     const previous=s;
     const packet=JSON.parse(e.data);
     s=packet.delta?mergeFrame(previous,packet.delta):packet;
@@ -63,7 +62,9 @@ async function setup(){
     if(s.job?.fault&&!previous?.job?.fault)notice(s.job.fault);
     render();refreshJournal();
   };
-  events.onerror=()=>{$('offline').hidden=false;$('again').disabled=$('start').disabled=true};
+  subscribe('/events?v=4',{message,offline(){
+    $('offline').hidden=false;$('again').disabled=$('start').disabled=true;
+  }});
 }
 function showError(e){
   if(e&&$('dock').hidden){notice(e);return}

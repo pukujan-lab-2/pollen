@@ -1,3 +1,28 @@
+// A disconnect normally retries in place. A gateway error during a restart
+// can instead leave EventSource permanently CLOSED, with the old shift visible.
+export function subscribe(url,{snapshot,message,offline},Source=EventSource){
+  let source,retry,delay=1000;
+  function connect(){
+    source=new Source(url);
+    if(snapshot)source.addEventListener('snapshot',snapshot);
+    source.onmessage=message;
+    source.onopen=()=>{delay=1000};
+    source.onerror=()=>{
+      offline();
+      if(source.readyState!==Source.CLOSED)return;
+      source.onerror=null;
+      retry=setTimeout(connect,delay);
+      delay=Math.min(15000,delay*2);
+    };
+  }
+  connect();
+  return ()=>{
+    clearTimeout(retry);
+    source.onerror=null;
+    source.close();
+  };
+}
+
 // Compare immutable wire snapshots. Arrays (paths, recipes, artwork) are
 // replaced as units. A null clears an optional field that disappeared.
 const record=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);

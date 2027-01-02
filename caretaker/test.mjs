@@ -345,7 +345,41 @@ test('meter records model requests before parsing, including a discarded generat
 
 import {admission} from './admission.mjs';
 import {ask,modelForAttempt,model,fallback} from './mistral.mjs';
-import {changes,mergeFrame,compressMove,feed} from './stream.mjs';
+import {changes,mergeFrame,compressMove,feed,subscribe} from './stream.mjs';
+
+test('an interrupted warehouse feed waits for native recovery or reopens once after a gateway error',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const sources=[],seen=[];
+  class Source{
+    static CLOSED=2;
+    constructor(url){assert.equal(url,'/api/events');sources.push(this)}
+    addEventListener(name,handler){this[name]=handler}
+    close(){this.closed=true}
+  }
+  const stop=subscribe('/api/events',{
+    snapshot:e=>seen.push(e.data),message:e=>seen.push(e.data),offline:()=>seen.push('offline')
+  },Source);
+  const first=sources[0];
+  first.snapshot({data:'old shift'});
+  first.readyState=0;
+  first.onerror();
+  t.mock.timers.tick(10000);
+  assert.equal(sources.length,1);
+  first.readyState=Source.CLOSED;
+  first.onerror();
+  t.mock.timers.tick(1000);
+  const second=sources[1];
+  second.onopen();
+  second.snapshot({data:'new shift'});
+  second.onmessage({data:'moving'});
+  assert.deepEqual(seen,['old shift','offline','offline','new shift','moving']);
+  second.readyState=Source.CLOSED;
+  second.onerror();
+  stop();
+  t.mock.timers.tick(30000);
+  assert.equal(sources.length,2);
+  assert.ok(second.closed);
+});
 import {motionBuffer} from './motion.mjs';
 import {blocks} from './grid.mjs';
 

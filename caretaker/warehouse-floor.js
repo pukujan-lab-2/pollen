@@ -1,31 +1,33 @@
 import {group} from '../src/kit.js';
 import {hall,interpolate,observerFrame} from './hall.js';
+import {subscribe} from './stream.mjs';
 
 // Both views subscribe to the same server. The greenhouse only requests
 // positions and animations, at half the rate of the instrument cameras.
 export function warehouseFloor(scene){
   const floor=group(scene,-14,0,-22.45);
   floor.scale.setScalar(.5);
-  let world,current,previous,arrived,source,online=false;
+  let world,current,previous,arrived,unsubscribe,online=false;
   function connect(){
-    if(document.hidden||source)return;
-    source=new EventSource('/api/floor');
-    source.addEventListener('snapshot',event=>{
-      const data=JSON.parse(event.data);
-      world??=hall(floor,data.layout,true);
-      previous=null;current=observerFrame(data);
-      arrived=performance.now();online=true;
+    if(document.hidden||unsubscribe)return;
+    unsubscribe=subscribe('/api/floor',{
+      snapshot(event){
+        const data=JSON.parse(event.data);
+        world??=hall(floor,data.layout,true);
+        previous=null;current=observerFrame(data);
+        arrived=performance.now();online=true;
+      },
+      message(event){
+        if(!world)return;
+        const next=observerFrame(JSON.parse(event.data));
+        if(next.ns<=current.ns)return;
+        previous=current;current=next;arrived=performance.now();online=true;
+      },
+      offline(){online=false}
     });
-    source.onmessage=event=>{
-      if(!world)return;
-      const next=observerFrame(JSON.parse(event.data));
-      if(next.ns<=current.ns)return;
-      previous=current;current=next;arrived=performance.now();online=true;
-    };
-    source.onerror=()=>{online=false};
   }
   document.addEventListener('visibilitychange',()=>{
-    if(document.hidden){source?.close();source=null;online=false}
+    if(document.hidden){unsubscribe?.();unsubscribe=null;online=false}
     else connect();
   });
   connect();
