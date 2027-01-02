@@ -184,7 +184,10 @@ export function accept(s,answer){
     const after={...r.seenStock};
     for(const part of list)if(!parts.includes(part)||++after[part]>capacity)throw Error('Box would overflow');
     s.stockNote=note;r.decision={restock:[...list],say:line,note};
-    r.orders=[...list];s.stage='restock';say(s,line,who);s.wait=1.25;
+    // The drop box takes restock priorities in the background. Pip can
+    // finish the experiment while the garden truck is still travelling.
+    if(s.garden)s.garden.priority=[...new Set([...list,...s.garden.priority])];
+    r.orders=s.garden?[]:[...list];s.stage='restock';say(s,line,who);s.wait=1.25;
   }else if(type==='dispatch'){
     const {target:part}=requestData;
     const bay=bays.find(b=>b.part===part).bay;
@@ -379,13 +382,13 @@ export function connectWarehouse(s){
   if(s.job?.type==='dispatch')s.job=null;
   s.room=5;s.pos=doors[5];s.wait=0;
 }
-function validReceipt(lift,event){
+export function validReceipt(lift,event){
   return event?.order===lift.order&&event.part===lift.part&&event.phase==='ready'&&
-    Number.isInteger(event.truck)&&event.truck>=1&&event.truck<=3&&Number.isInteger(event.lot)&&event.lot>0&&
+    Number.isInteger(event.truck)&&event.truck>=1&&event.truck<=4&&Number.isInteger(event.lot)&&event.lot>0&&
     typeof event.run==='string'&&event.run.length>0&&
     [event.requested,event.picked,event.received,event.cleared].every(Number.isSafeInteger)&&
     event.requested>=0&&event.requested<event.picked&&event.picked<event.received&&event.received<event.cleared&&
-    ['A12-B04','C08-D06','E02-F10'][event.truck-1]===event.pickup+'-'+event.drop;
+    ['A12-B04','C08-D06','E02-F10','G01-P01'][event.truck-1]===event.pickup+'-'+event.drop;
 }
 export function updateShipment(s,event){
   const lift=s.lift,log=s.run?.dispatches.at(-1);
@@ -441,6 +444,12 @@ function supply(s){
     beginWalk(s,5,blocks([-2,-10],doors[5]),'load');return;
   }
   if(s.lift){if(s.fleet)awaitShipment(s);else operate(s);return}
+  if(s.garden){
+    // Finish any saved request from before automatic restocking was enabled.
+    if(s.stage==='restock'){s.garden.priority=[...new Set([...r.orders,...s.garden.priority])];r.orders=[]}
+    else if(!s.stock[part]){s.wait=.5;return}
+    r.restockPart=null;return;
+  }
   if(equip(s,null))return;
   if(route(s,5,`I’ll use the warehouse computer to fetch ${part.toLowerCase()}.`))return;
   if(s.fleet){
@@ -516,7 +525,7 @@ function work(s){
     r.seenStock={...s.stock};
     if(!s.stock[part]){
       r.shortages.push(part);r.restockPart=part;s.wait=.6;
-      say(s,`No ${part.toLowerCase()} left. I’ll put my bag away and use the forklift.`,'Supply room');return;
+      say(s,s.garden?`No ${part.toLowerCase()} left. I’ll wait for the drop box.`:`No ${part.toLowerCase()} left. I’ll put my bag away and use the forklift.`,'Supply room');return;
     }
     withdraw(s,part);return;
   }

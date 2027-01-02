@@ -164,8 +164,8 @@ function roomInfo(){
   txt('stationName',station===6?'Central lobby':'Room '+station);
   const data={
     1:['Workshop','Pip prints tools from up to four parts. Failed tools stay in the Recycle bin. They don’t refill the shelves.'],
-    2:['Supply room','Pip can take up to four parts to the workshop in one backpack. The warehouse supplies one replacement at a time.'],
-    5:['Warehouse','Three forklifts share this floor. Follow a delivery from the pickup bay to the shelf, then watch Pip collect it at the hatch.'],
+    2:['Supply room','Pip can take up to four parts to the workshop in one backpack. The drop box refills the shelves automatically.'],
+    5:['Warehouse','Four trucks receive, shelve and ship supplies. The garden truck refills storage through the drop box.'],
     6:['Backpack rack','Pip leaves the empty backpack here before operating the forklift or carrying a printed tool.']
   }[station];
   txt('stationTitle',data[0]);txt('stationCopy',data[1]);
@@ -182,14 +182,16 @@ function roomInfo(){
   }else if(station===6){
     detail=`<div class="formulas"><div>Backpack<b>${s.gear==='bag'?'With Pip':'On rack'}</b></div><div>Parts inside<b>${s.gear==='bag'&&s.hand?.part?s.hand.parts?.length??1:0} / 4</b></div></div>`;
   }else if(station===5){
-    const lift=s.lift;
-    const hatch=lift?.phase==='ready'?'Open':lift?'Locked':'Empty';
+    const lift=s.lift??s.garden?.ticket;
+    const hatch=lift?.phase==='belt'?'Storing '+lift.part:lift?.phase==='ready'?'Ready for pickup':lift?'Awaiting delivery':'Standby';
     const route=lift?.truck?'Truck '+lift.truck+' · '+lift.bay+' → '+lift.drop:'Waiting for a truck';
     detail=`<div class="formulas">
-      <div>Pip’s order<b>${lift?lift.part:s.hand?.box?s.hand.part+' with Pip':'None'}</b></div>
+      <div>Garden order<b>${lift?lift.part:s.hand?.box?s.hand.part+' with Pip':'None'}</b></div>
       ${lift?'<div>Route<b>'+route+'</b></div><div>Delivery<b>'+labels[lift.phase]+'</b></div>':''}
-      <div>Pickup hatch<b>${hatch}</b></div></div>
-      <p>${lift?.problem?({refused:'A truck rejected a pallet during weighing.',blocked:'An earlier truck was blocked.',dropped:'An earlier load fell short of its shelf.',displaced:'A pallet moved off the shelf.',mismatch:'The label did not match Pip’s order.'})[lift.problem]:'The hatch opens after the pallet is on its shelf and the forks are clear.'}</p>
+      <div>Drop box<b>${hatch}</b></div>
+      <div>Stored automatically<b>${s.garden?.stored??0} ${s.garden?.stored===1?'box':'boxes'}</b></div>
+      ${s.garden?.last?'<div>Last delivery<b>'+s.garden.last.part+' · Truck 4</b></div>':''}</div>
+      <p>${lift?.problem?({refused:'A truck rejected a pallet during weighing.',blocked:'An earlier truck was blocked.',dropped:'An earlier load fell short of its shelf.',displaced:'A pallet moved off the shelf.',mismatch:'The label did not match Pip’s order.'})[lift.problem]:'Storage updates when the pallet lands, the forks clear and the box passes through the belt.'}</p>
       <a class="forkLink" href="/forklift#pip">${lift?.truck?'Follow Truck '+lift.truck:'Open warehouse cameras'} ↗</a>`;
   }
   html('detail',detail);
@@ -197,7 +199,7 @@ function roomInfo(){
 }
 
 const details={
-  restock:['Checking supplies','Pip decides whether another trip is worth it.'],
+  restock:['Checking supplies','Pip checks which shelves to refill first.'],
 
   preparing:['Drawing the scene','The plants stay safe until the animation is ready.'],
   printing:['Printing the tool','The parts come together on the workbench.'],
@@ -233,7 +235,7 @@ function renderFix(r,drawing,fault){
     if(!printing)html('checklist',safe(failed?(dropping?'Storing it in the Recycle bin':'Taking it to the Recycle bin'):s.print?(s.gear?'Returning the empty backpack':'Collecting the finished tool'):'On the way to the greenhouse'));
   }
   if(r.restockPart&&!fault){
-    txt('needed','Restocking '+r.restockPart);txt('ready',s.lift?.truck?'Truck '+s.lift.truck:'1 box');
+    txt('needed','Restocking '+r.restockPart);txt('ready',s.lift?.truck?'Truck '+s.lift.truck:s.garden?.ticket?.truck?'Truck 4':'1 box');
     html('checklist',shipment());
   }
   txt('tankName',fixed?(s.health===100?'Healthy':'Recovering'):r.hazard);
@@ -245,6 +247,7 @@ function renderFix(r,drawing,fault){
 function shipment(){
   if(s.hand?.box)return 'Carrying the box to storage';
   if(s.lift)return labels[s.lift.phase];
+  if(s.garden)return s.garden.ticket?'Drop box · '+s.garden.ticket.part+' · '+labels[s.garden.ticket.phase]:'Waiting for stock';
   if(s.gear)return 'Returning the backpack to the lobby';
   return s.job?.type==='dispatch'?'Selecting a bay at the computer':'Heading to the control booth';
 }
@@ -331,7 +334,7 @@ function paint(now){
 }
 const how=`<button class="forkLink" id="reopenTour">Take the tour</button> <a class="forkLink" href="/forklift">Try the forklift ↗</a><h3>One shared lab</h3><p>Everyone watches the same experiment. When the lab is free, one visitor can start the next one. After 15 minutes without viewers, Pip can practice an existing scenario. Busy intervals are skipped. Your camera moves independently.</p>
 <h3>Look around</h3><p>Swipe to move. Use two fingers to turn or pinch to zoom. With a mouse, drag to turn or Shift-drag to move. Tap Follow Pip to return. Zoom in to hear nearby sounds. Pan away and they fade. The speaker button mutes your view. Tap the greenhouse icon to open a small live view. Drag it anywhere or use the arrow keys. Tap outside to close it. Numbers on the boxes and beside the parts show what’s left in storage.</p>
-<h3>Behind the glass</h3><p>Pip can carry four parts in the backpack. If a shelf is empty, Pip returns the bag, walks to the warehouse computer and sends a forklift to the right bay. The belt brings one box through the wall. The hatch unlocks after the pallet lands on the receiving shelf and the truck backs away. Pip carries the box to storage.</p>
+<h3>Behind the glass</h3><p>Pip can carry four parts. As supplies run low, Truck 4 brings one box at a time to the garden. Once the load is on the receiving shelf and the forks are clear, the belt stores it automatically. Pip can keep working while it travels.</p>
 <h3>One problem at a time</h3><p>Choose a disruption and what stops it. DeepSeek draws the scene and makes decisions. Mistral steps in if a request fails. Pip’s language model gets a clue on arrival. The correct tool stays hidden.</p>
 <h3>What Pip can do</h3><p>At the greenhouse, Pip selects a tool. At the workshop, Pip writes a short program to fetch, return, assemble and use parts. The simulator moves Pip, checks the rules and runs scheduled visits, including when this tab closes.</p>
 <h3>How time works</h3><p>Pip sleeps for five real minutes between patrols. Starting an experiment wakes Pip once the scene is ready. One second is one lab minute. Drawing happens in the background. The lab clock pauses during decisions. Distressed plants lose half a percentage point per lab minute. A plus in the usage meter means some token counts are missing.</p>

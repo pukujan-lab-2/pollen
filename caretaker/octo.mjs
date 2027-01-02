@@ -80,7 +80,7 @@ export async function publish(q,save){
       ['Shelf impacts',r.collisions,'Simulated collisions before pickup'],
       ['Collision free',Number(r.collisions===0),'No shelf collisions in this run']
     ]:[]),
-    ...(r.dispatches?[['Forklift cycles',r.dispatches.filter(d=>d.collected!=null).length,'Confirmed boxes collected at the pickup hatch']]:[]),
+    ...(r.dispatches?[['Forklift cycles',r.dispatches.filter(d=>d.collected!=null).length,'Confirmed boxes collected at the hatch or stored by the drop box']]:[]),
     ...(r.deposits?[
       ['Resupply trips',r.deposits.length,'Boxes delivered to the supply room'],
       ['Shortages',r.shortages.length,'Fetches blocked by a depleted box'],

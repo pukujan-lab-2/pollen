@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id);
 const slides=[
   ['Meet Pip','One robot, five rooms and a greenhouse full of thirsty plants. Everyone here is watching the same Pip.'],
   ['Give Pip a problem','When the lab is free, choose New experiment. You pick the problem and the fix. Pip gets clues and has to build the right tool.'],
-  ['Mind the boxes','Pip requests supplies when a shelf runs low. One of three trucks collects a pallet and takes it to a receiving shelf.','route'],
+  ['Mind the boxes','Four trucks receive, shelve and ship boxes. The garden truck refills Pip’s supplies through the drop box.','route'],
   ['Hard hats, one ball','Open the warehouse to follow a truck, see its sensors or flick the ball. Everyone sees the same floor, including the deliveries Pip is waiting for.','kick']
 ];
 const replaySlides=[

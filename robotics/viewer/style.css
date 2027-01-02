@@ -84,7 +84,7 @@
 #truckHUD #miniMap{pointer-events:auto;cursor:zoom-in}
 #truckHUD #miniMap[aria-expanded=true]{width:min(312px,84cqw,73cqh);cursor:zoom-out;background:#06182ef5}
 #truckHUD #miniMap:focus-visible{outline:2px solid var(--aqu);outline-offset:2px}
-#trialSummary{mask-image:linear-gradient(to bottom,#000 calc(100% - 15px),transparent);padding-bottom:24px}
+#trialSummary{padding-bottom:24px}
 #roomsGrid .cameraTitle{justify-content:flex-end;align-items:baseline}
 #roomsGrid .cameraTitle strong{font-size:14px}
 #truckSelect{position:absolute;display:flex;align-items:center;gap:2px;left:12px;top:10px;background:#071a32ed;padding:4px;border:1px solid #96ceee44;border-radius:15px;pointer-events:auto}
@@ -189,4 +189,25 @@
 @media(max-width:760px){
   .forkReplay #backToLab{font-size:12px;min-width:0;padding:0 10px;gap:6px}
   .forkReplay #backToLab svg{display:none}
+}
+
+#trialSummary #workOrder{color:var(--aqu);font-weight:700}
+#stockLedger{margin-top:6px;border-block:1px solid #86bbd533}
+#stockLedger summary{cursor:pointer;color:var(--ink);font:700 14px var(--face);padding:11px 0}
+#stockLedger summary::after{content:'+';float:right;color:var(--aqu);font-size:16px}
+#stockLedger[open] summary::after{content:'−'}
+#stockLedger table{width:100%;font:600 12px var(--face);font-variant-numeric:tabular-nums;border-collapse:collapse}
+#stockLedger :is(th,td){padding:5px 0;text-align:right;border-bottom:1px solid #86bbd52b}
+#stockLedger :is(th,td):first-child{text-align:left}
+#stockLedger th,#trialSummary #stockNote{font-size:12px;color:#aec7dd}
+#stockLedger h4{font-size:13px;color:var(--aqu);margin:14px 0 6px}
+#stockLedger ol{list-style:none;margin:0 0 12px;padding:0}
+#stockLedger li{display:flex;justify-content:space-between;gap:6px;padding:4px 0;font:500 12px var(--face);text-align:right}
+#stockLedger li strong{text-align:left}
+@container(max-width:430px){#truckSelect span{display:none}#truckSelect button{width:32px}}
+@container (max-width:560px){
+  #trialSummary :is(#stockSummary,#stockNote){margin:6px 0}
+  #stockLedger summary{padding:8px 0}
+  #stockLedger :is(th,td,li){padding:3px 0}
+  #stockLedger h4{margin-top:10px}
 }

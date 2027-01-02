@@ -10,6 +10,17 @@ PARTS = ("Copper", "Quartz", "Cobalt", "Amber")
 SECOND = 1_000_000_000
 
 
+def on_deck(sim, truck):
+    bx, by, shelf = DOCKS[2 * truck.index + 1]
+    px, py, pz = sim.body_pos(truck.prefix + "cargo_pallet")
+    return truck.delivered and abs(px - bx) < 0.55 and abs(py - by) < 0.36 and abs(pz - shelf - 0.232) < 0.012
+
+
+def cleared_deck(sim, truck, elapsed):
+    by = DOCKS[2 * truck.index + 1][1]
+    return elapsed >= SECOND and abs(sim.forklift_pose(truck.index)[1] - by) >= 2.95 and on_deck(sim, truck)
+
+
 class SupplyDesk:
     """One Pip, one outstanding order. Only a new pickup can fulfil it."""
 
@@ -109,10 +120,8 @@ class SupplyDesk:
         elif job["phase"] == "unloading":
             # _receive_load verifies runner/deck contact. Confirm the cargo
             # stayed on that deck after the forks physically withdrew.
-            bx, by, shelf = DOCKS[2*i+1]
-            px, py, pz = sim.body_pos(truck.prefix + "cargo_pallet")
-            if (not truck.delivered or abs(px-bx) >= .55 or abs(py-by) >= .36 or abs(pz-shelf-.232) >= .012):
+            if not on_deck(sim, truck):
                 self._retry(ns, truck, "displaced")
-            elif abs(y-by) >= 2.95 and ns-job["received"] >= SECOND:
+            elif cleared_deck(sim, truck, ns - job["received"]):
                 truck.manifest = None
                 self._change(ns, "ready", cleared=ns)

@@ -1,6 +1,7 @@
 import {pageHTML,robots,sitemap,previews} from './seo.mjs';
 import {submissionLog} from './submissions.mjs';
 import {nextAudience} from './audience.mjs';
+import {openGarden} from './garden.mjs';
 import {dispatcher,warehouseRequest} from './fleet.mjs';
 import http from 'node:http';
 import {admission} from './admission.mjs';
@@ -26,7 +27,7 @@ const s=fs.existsSync(stateFile)?upgrade(JSON.parse(fs.readFileSync(stateFile,'u
 const submissions=submissionLog(s.submissions,hosted);
 delete s.submissions;
 // A legacy checkpoint can contain a viewer pause, altered speed or a manual retry prompt.
-s.paused=false;s.speed=1;connectWarehouse(s);
+s.paused=false;s.speed=1;connectWarehouse(s);openGarden(s);
 if(s.job&&(!s.job.nextTry||!s.job.model)){
   s.job={type:s.job.type,attempt:0};
 }
@@ -189,7 +190,7 @@ const server=http.createServer(async(req,res)=>{
     }
     if(path==='/setup')return json({model:modelForAttempt(1),fallback,parts,tools,preview:s.lastScene});
     if(path==='/warehouse'||path==='/forklift.json'){
-      return json({warehouse:'/forklift',snapshot:'/api/snapshot',shipment:s.lift??null});
+      return json({warehouse:'/forklift',snapshot:'/api/snapshot',shipment:s.lift??s.garden?.ticket??null});
     }
     if(path==='/fork-model.js')return send(200,'text/javascript',await modelBundle());
     if(path==='/app.js')return send(200,'text/javascript',await script());

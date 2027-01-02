@@ -1191,3 +1191,71 @@ test('migrating an old dispatch requests a new pallet without crediting the demo
   tick(s,2);assert(s.lift.order);assert(!s.lift.trial);
   assert.equal(s.stock.Copper,0);assert.equal(s.lift.part,'Copper');
 });
+
+import {openGarden,orderBox,receiveBox,storeBox} from './garden.mjs';
+
+function gardenReceipt(ticket){
+  return {...receipt(ticket),truck:4,pickup:'G01',drop:'P01',slot:1,qty:1};
+}
+test('garden reserves space for returned items and gives shortages priority',()=>{
+  const s=initial();openGarden(s);
+  assert(!orderBox(s));
+  s.stock.Copper-=2;s.hand={part:'Copper',parts:['Copper']};s.bench=['Copper'];
+  assert(!orderBox(s));
+  s.stock.Cobalt=9;s.stock.Quartz=8;s.garden.priority=['Cobalt'];
+  assert(orderBox(s));assert.equal(s.garden.ticket.part,'Cobalt');
+  assert(!orderBox(s));
+  s.garden.ticket=null;s.stock.Amber=0;
+  assert(orderBox(s));assert.equal(s.garden.ticket.part,'Amber');
+});
+test('a supported garden transfer stores one box across a restart while Pip keeps working',()=>{
+  let s=initial();openGarden(s);start(s,options);
+  s.stock.Copper=9;s.hand={part:'Amber'};s.stock.Amber--;
+  const {room,stage}=s;
+  assert(orderBox(s));
+  const t=gardenReceipt(s.garden.ticket);
+  assert.equal(t.part,'Copper');
+  for(const patch of [{truck:3},{drop:'B04'},{part:'Quartz'},{order:'old'},{received:null},{qty:2},{slot:0},{phase:'unloading'}]){
+    receiveBox(s,{...t,...patch});s.now+=3;
+    assert(!s.garden.ticket.receipt);assert(!storeBox(s));assert.equal(s.stock.Copper,9);
+  }
+  assert(receiveBox(s,t));assert.equal(s.garden.ticket.phase,'belt');
+  s=upgrade(JSON.parse(JSON.stringify(s)));openGarden(s);
+  assert(!receiveBox(s,t));assert(!storeBox(s));
+  s.now+=2;assert(storeBox(s));assert(!storeBox(s));assert(!receiveBox(s,t));
+  assert.equal(s.garden.stored,1);assert.equal(s.garden.last.order,t.order);
+  assert.equal(s.stock.Copper,10);assert.equal(s.run.deposits.length,1);assert.equal(s.run.dispatches.length,1);
+  assert.deepEqual(s.hand,{part:'Amber'});assert.equal(s.room,room);assert.equal(s.stage,stage);
+});
+test('automatic delivery retries one order after an outage without requiring a running garden task',async t=>{
+  const s=initial();openGarden(s);s.stock.Quartz--;
+  let order;
+  t.mock.method(globalThis,'fetch',async(url,{body})=>{
+    const request=JSON.parse(body);
+    if(!order){order=request;throw Error('down')}
+    assert.deepEqual(request,order);
+    return Response.json(gardenReceipt(request));
+  });
+  const poll=()=>dispatcher('http://localhost',s,()=>{},()=>{})();
+  await poll();assert.equal(s.garden.ticket.phase,'offline');
+  s.now+=60;await poll();assert.equal(s.garden.ticket.phase,'belt');assert.equal(s.stock.Quartz,9);
+  s.now+=2;await poll();await poll();
+  assert.equal(s.garden.ticket,null);assert.equal(s.stock.Quartz,10);
+  assert.equal(s.garden.stored,1);assert.equal(s.lift,null);
+});
+test('an open Cobalt order survives switching from the console to the garden truck',()=>{
+  const s=fleetShortage('Cobalt');
+  const {order,part}=s.lift;
+  updateShipment(s,{...receipt(s.lift),truck:1,phase:'assigned',attempts:3,problem:'blocked',pickup:'A12',drop:'B04'});
+  openGarden(s);openGarden(s);
+  assert.equal(s.lift,null);assert.equal(s.garden.ticket.order,order);
+  assert(!orderBox(s));assert.equal(s.stock[part],0);
+  const ticket=gardenReceipt({order,part});
+  assert(receiveBox(s,ticket));s.now+=2;assert(storeBox(s));
+  assert.equal(s.run.dispatches.length,1);assert.equal(s.run.dispatches[0].shipment.truck,4);
+  assert.equal(s.stock[part],1);assert.equal(s.run.deposits[0].order,order);
+  tick(s,1);assert.equal(s.run.restockPart,null);
+  const arrived=fleetShortage('Cobalt');updateShipment(arrived,receipt(arrived.lift));
+  openGarden(arrived);
+  assert.equal(arrived.lift.phase,'belt');assert(!orderBox(arrived));
+});

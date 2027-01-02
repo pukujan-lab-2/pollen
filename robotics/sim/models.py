@@ -340,7 +340,7 @@ def build_warehouse60_xml(cfg: SceneConfig | None = None) -> str:
             )
             for side in (-1, 1):
                 extra.append(
-                    f'<geom name="post_{i}_{side}" type="box" pos="{x + side * 1.25} {y + 0.35 * FACING[i // 2]} 1.6" size=".08 .08 1.6"/>'
+                    f'<geom name="post_{i}_{side}" type="box" pos="{x + side * 1.25} {y + (.35 if y > 0 else -.35)} 1.6" size=".08 .08 1.6"/>'
                 )
         for i, (x, y, _) in enumerate(ORDERS):
             extra.append(
@@ -522,7 +522,7 @@ def _expand_fleet(xml: str, size: int) -> str:
         cargo = clone(world, pallet)
         # The same footprint carries different carton heights. Compute body
         # inertia and collision extents from the actual hull at compile time.
-        half = (.35,.26,.42)[i]
+        half = (.35,.26,.42,.30)[i]
         box = cargo.find(f"geom[@name='{prefix}cargo_box']")
         box.set("size", f".38 .50 {half}")
         box.set("pos", f"0 0 {PALLET_HEIGHT / 2 + half}")

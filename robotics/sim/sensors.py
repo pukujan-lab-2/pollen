@@ -17,7 +17,7 @@ from typing import Any
 import mujoco
 import numpy as np
 
-from robotics.sim.hall_layout import BAYS, DOCKS, FACING, TAG_SET
+from robotics.sim.hall_layout import BAYS, DOCKS, TAG_SET
 from robotics.sim.mast import instruments
 from robotics.sim.world import WarehouseSim
 
@@ -349,9 +349,9 @@ class SensorEmulator:
             ignored.update(self._payload_ids)
         if self.sim.live_hall:
             first = self.truck.index * 2
-            sign = FACING[self.truck.index]
             for i in (first, first + 1):
                 bx, by, _ = DOCKS[i]
+                sign = math.copysign(1, by)
                 if abs(x - bx) < 1.2 and 0 < (by - y) * sign < 4.2 and math.sin(yaw) * sign > 0.82:
                     ignored.add(self.sim._geom_id[f"deck_{i}"])
                     ignored.update(self._payload_ids)

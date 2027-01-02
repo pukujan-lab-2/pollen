@@ -10,6 +10,17 @@
 </section>
 <section class="trialData">
   <h3 id="truckName"></h3>
+  <p id="workOrder"></p>
+  <details id="stockLedger" hidden>
+    <summary>Inventory &amp; shipments</summary>
+    <p id="stockSummary"></p>
+    <table aria-label="Boxes by material"><thead><tr><th>Material</th><th>Inbound</th><th>Racks</th><th>Reserved</th></tr></thead><tbody id="materialCounts"></tbody></table>
+    <p id="stockNote"></p>
+    <h4>Truck assignments</h4>
+    <ol id="assignments"></ol>
+    <h4>Last transfers</h4>
+    <ol id="posted"></ol>
+  </details>
   <p id="reason"></p>
   <div><span>Controller</span><b id="controllerName"></b></div>
   <div><span>360° gap</span><b id="surroundGap">—</b></div>
@@ -103,6 +114,8 @@
   <div><span>Fleet deliveries</span><b id="fleetCount">—</b></div>
   <div><span>Floor pickups</span><b id="picked">—</b></div>
   <div><span>Beacon</span><b id="flagState">—</b></div>
+  <div><span>Barrier extension</span><b id="armState">—</b></div>
+  <div><span>Sweeper</span><b id="brushState">—</b></div>
   <div><span>Glass on floor</span><b id="hazardArea">—</b></div>
   <div><span>Swept</span><b id="clearedArea">—</b></div>
   <ol id="incidents"></ol>

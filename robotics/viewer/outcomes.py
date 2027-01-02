@@ -10,7 +10,7 @@ import numpy as np
 
 from robotics.controller.clearance import NEAR_M
 from robotics.controller.planning.predictive import BASE, FRONT_LIMIT
-from robotics.sim.hall_layout import WALKERS
+from robotics.sim.hall_layout import ENCOUNTER_M, WALKERS
 from robotics.viewer.failures import point_velocity
 
 SECOND = 1_000_000_000
@@ -310,11 +310,14 @@ class Outcomes:
             for name, idx in self.actors:
                 a, b, _ = sim.data.xpos[idx]
                 distance = hypot(a - x, b - y)
-                if distance <= 2.75:
+                if distance <= ENCOUNTER_M:
                     event = self.pending.setdefault((i, name), {"since": ns})
                     event["last"] = ns
                     event["nearest"] = min(event.get("nearest", distance), distance)
             truck = d.truck
+            # No job clock or synthetic failure while parked between orders.
+            if getattr(d.planner, "await_work", False) and self.last_lot[i] != truck.lot:
+                continue
             if self.last_lot[i] != truck.lot:
                 self.last_lot[i] = truck.lot
                 self.start[i], self.finished[i] = ns, False

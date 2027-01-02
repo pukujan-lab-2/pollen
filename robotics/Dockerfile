@@ -20,5 +20,5 @@ COPY caretaker/index.html caretaker/style.css caretaker/
 COPY caretaker/previews/pollen.svg caretaker/previews/
 RUN useradd --create-home warehouse && mkdir -p /data/incidents && chown warehouse /data/incidents
 USER warehouse
-RUN python -c "from robotics.viewer.server import TwinRuntime; rt=TwinRuntime(auto_start=False); m=rt.step_once()['meta']; assert len(m['trucks'])==3 and all(t['ready'] for t in m['trucks']); rt.shutdown()"
+RUN python -c "from robotics.viewer.server import TwinRuntime,LIVE_FLEET; rt=TwinRuntime(auto_start=False,assignment=LIVE_FLEET); m=rt.step_once()['meta']; assert len(m['trucks'])==4 and all(t['ready'] for t in m['trucks']); rt.shutdown()"
 CMD ["python","-m","robotics.viewer.server"]

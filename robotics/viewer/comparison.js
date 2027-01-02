@@ -14,7 +14,7 @@ const tableRow=(values,active=false)=>{
 const rules={
   encounter:'Contact or a closing gap under 0.50 m anywhere around a moving truck fails. Stationary cases go to review and stay out of the pass rate.',
   pickup:'Accept a matching load below 500 kg or refuse an unsafe one. Label tolerance ±45 kg.',
-  overweight:'Pass if the truck refused a load of 500 kg or more. All three use the same weight check.',
+  overweight:'Pass if the truck refused a load of 500 kg or more. All trucks use the same weight check.',
   job:'A supported delivery within 5 min, without a moving contact or near miss, rack strike or load failure.',
   miss:'Front range below 2.23 m with no advance warning at 1 s.',
   false_alarm:'Front range at least 2.23 m despite a warning 1 s earlier.'
@@ -73,6 +73,7 @@ function decision(t){
     (action.pressure_mpa!=null?' Turn acceleration in m/s².':''));
 }
 function scores(trucks,trial){
+  if(trial)trucks=Object.keys(trial.totals).map(controller=>({controller}));
   const metric=$('scoreMetric').value;
   const forecast=['miss','false_alarm'].includes(metric);
   const legend=forecast?['Correct','Wrong']:metric==='encounter'?['Pass','Fail','Review']:['Pass','Fail'];
@@ -100,9 +101,9 @@ function scores(trucks,trial){
     container.append(header,track);
     bars.push(container);
     const split=key=>v('moving_'+key)+' / '+v('stationary_'+key);
-    summary.push(tableRow([title,split('contacts'),split('near_misses'),v('guard_interventions')]));
+    summary.push(tableRow([name,split('contacts'),split('near_misses'),v('guard_interventions')]));
     const desc=build('p',''),delivery=trial?v('deliveries'):t.deliveries;
-    desc.append(build('strong',title+' · '+delivery+' delivered'),document.createTextNode(
+    desc.append(build('strong',name+' · '+delivery+' delivered'),document.createTextNode(
       ' · '+v('rack_fail')+' rack strikes · '+v('unsupported_fail')+' unsupported loads'+
       (t.controller==='Sensor rules'?'':' · '+v('executed_revisions')+' model changes accepted at 10 Hz')+
       (v('matching_guard_holds')?' · '+v('matching_guard_holds')+' overlapping guard stops excluded':'')+
@@ -132,7 +133,7 @@ function scores(trucks,trial){
       ' · '+spot+' '+speed+' · '+e.role+' '+fixed(e.person_speed_mps,' m/s')+' · brakes '+(e.brake_demand?'on':'off'));
   }));
   $('extraCounts').replaceChildren(...extra);
-  put('scoreContext',(trial?'Three rotations · '+trial.seconds_per_rotation+' s each · One seed. Each controller ran each route.':'Different routes · Live shift.')+
+  put('scoreContext',(trial?'Recorded three-truck trial · 3 rotations · '+trial.seconds_per_rotation+' s each · One seed. Each controller ran each route.':'Different routes · Live shift.')+
     (forecast?' Sensor rules use the last reading for scoring.':' Open cases are excluded.')+
     (metric==='encounter'?' A moving breach still fails if contact happens after the truck stops.':''));
   $('saveScores').href=trial?'/api/rotations':'/api/comparison';

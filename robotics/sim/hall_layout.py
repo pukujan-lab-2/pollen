@@ -3,7 +3,7 @@
 # Rack centre, half-length and half-depth. The built-in four racks are first.
 RACKS = [(x, y, 6.0, 0.9) for x in (16.0, 36.0) for y in (5.0, -5.0)]
 RACKS += [(x, y, 6.0, 0.9) for x in (10.0, 28.0, 46.0) for y in (13.0, -13.0)]
-# Each pair has a pickup deck and a high shelf. The last pair faces south.
+# Each pair has a pickup deck and a high shelf. The garden shuttle turns between two facing bays.
 DOCKS = [
     (5.0, 5.80, 0.66),
     (46.0, 5.80, 1.62),
@@ -11,9 +11,11 @@ DOCKS = [
     (37.0, 18.36, 1.62),
     (37.0, -18.36, 0.075),
     (19.0, -18.36, 2.15),
+    (54.6, -10.7, .48),
+    (54.6, 10.7, .84),
 ]
-BAYS = ("A12", "B04", "C08", "D06", "E02", "F10")
-FACING = (1, 1, -1)
+BAYS = ("A12", "B04", "C08", "D06", "E02", "F10", "G01", "P01")
+FACING = (1, 1, -1, -1)
 
 
 def truck_prefix(index):
@@ -27,6 +29,9 @@ def truck_start(index):
     sign = FACING[index]
     return x, y - 3.12 * sign, sign * pi / 2
 
+
+# Centre distance for a close encounter between a pedestrian and a truck.
+ENCOUNTER_M = 2.75
 
 WALKERS = [
     ("ped_1", "inspector", 7.0, 2.9),

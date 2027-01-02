@@ -190,7 +190,11 @@ function booth(scene){
     box(belt,sign*.68,1.14,.16,.074,.64,.047,lilac);
   }
   box(belt,0,1.6,0,1.58,.165,.29,steel);
-  mark(belt,'PICKUP',0,.306,1.121,1.26,'#82ffed');
+  mark(belt,'DROP BOX',0,.306,1.121,1.26,'#82ffed');
+  // Storage chute at the receiving end of the powered belt.
+  for(const sign of [-1,1])box(belt,.57*sign,.51,1.31,.11,.82,.66,steel,.04);
+  box(belt,0,.38,1.61,1.21,.67,.10,ink,.04);
+  mark(belt,'STORAGE',0,.41,1.67,1.1,'#82ffed');
   batch(belt);
   const gate=box(scene,2,.79,-10.41,1.15,.075,.075,'!#ffba54');
   const rollers=Array.from({length:12},(_,i)=>{
@@ -199,7 +203,7 @@ function booth(scene){
     return q;
   });
   return (lift,pose)=>{
-    const open=lift?.phase==='ready';
+    const open=lift?.phase==='ready'||lift?.phase==='belt'&&pose.belt>.52;
     gate.position.y=open?.49:.79;gate.material.color.set(open?'#63f5cc':'#ffba54');
     rollers.forEach((o,i)=>o.position.z=-12.6+((i+(pose?.belt??0)*9)%12)*.187);
     screen.position.x=-.28+(pose?.x??0)*.097;
@@ -423,14 +427,17 @@ export function warehouseScene(scene,bot){
   });
   return (s,now)=>{
     rack(s.gear);
-    const belt=s.lift?.phase==='ready'?1:s.lift?.phase==='belt'?Math.max(0,Math.min(1,(now-s.lift.arrived)/1.6)):0;
-    update(s.lift,{belt});
+    const lift=s.lift??s.garden?.ticket;
+    const belt=lift?.phase==='ready'?1:lift?.phase==='belt'?Math.max(0,Math.min(1,(now-lift.arrived)/1.6)):0;
+    update(lift,{belt});
     payload.forEach((box,i)=>{
-      const onBelt=belt>0&&s.lift.part===parts[i];
+      const onBelt=belt>0&&lift.part===parts[i];
       box.visible=onBelt||!!s.hand?.box&&parts[i]===s.hand.part;
       if(!box.visible)return;
       if(onBelt){
-        box.position.set(2,.62,hatchZ-(1-belt)*1.59);box.scale.setScalar(1);box.rotation.y=0;return;
+        const drop=s.lift?0:Math.max(0,(belt-.7)/.3);
+        box.position.set(2,.62-.66*drop*drop,hatchZ-(1-belt)*1.59+drop*.52);
+        box.scale.setScalar(1);box.rotation.y=0;return;
       }
       const t=s.hand.pickedAt==null?1:Math.min(1,Math.max(0,(now-s.hand.pickedAt)/.58));
       bot.localToWorld(held.set(0,.72,-.74));

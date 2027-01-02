@@ -6,17 +6,17 @@ import random
 from dataclasses import dataclass, field
 from functools import lru_cache
 
-from robotics.sim.hall_layout import DOCKS, ORDERS, RACKS, WALKERS
+from robotics.sim.hall_layout import DOCKS, ENCOUNTER_M, ORDERS, RACKS, WALKERS
 
 # A visibility graph around the solid footprints. A path can use either
 # side of an island and cross any open floor, including the loading bays.
 BLOCKS = RACKS + [(x, y, 1.35, 0.62) for x, y, _ in DOCKS]
 
 
-def clear(a, b, gap):
+def clear(a, b, gap, blocks=BLOCKS):
     x, y = a
     dx, dy = b[0] - x, b[1] - y
-    for cx, cy, w, h in BLOCKS:
+    for cx, cy, w, h in blocks:
         lo, hi = 0.0, 1.0
         for v, delta, radius in ((cx - x, dx, w + gap), (cy - y, dy, h + gap)):
             if abs(delta) < 1e-7:
@@ -67,10 +67,10 @@ def route(a, b, gap=0.41):
     return []
 
 
-def off_shelf(point, gap):
+def off_shelf(point, gap, blocks=BLOCKS):
     """Nearest accessible centre for a helper reaching under a rack lip."""
     x, y = point
-    for cx, cy, w, d in BLOCKS:
+    for cx, cy, w, d in blocks:
         if abs(x - cx) < w + gap and abs(y - cy) < d + gap:
             if w + gap - abs(x - cx) < d + gap - abs(y - cy):
                 x = cx + math.copysign(w + gap, x - cx)
@@ -79,40 +79,80 @@ def off_shelf(point, gap):
     return x, y
 
 
-def helper_target(start, end, truck):
-    """Return a clear waypoint and whether the brush is on final approach."""
-    x, y = start
-    if not clear(start, start, 0.72):
-        return off_shelf(start, 0.92), False
-    approach = off_shelf(end, 0.76)
-    path = route(start, approach, 0.72)
-    goal = path[0] if path else approach
-    if len(path) > 1 and math.dist(start, goal) < 0.32:
-        goal = path[1]
-    # Clear the width of the truck before turning across its nose.
-    # A brush trying to reach glass under the pallet must let it pass.
-    tx, ty, yaw = truck
-    c, s = math.cos(yaw), math.sin(yaw)
-    along = (x - tx) * c + (y - ty) * s
-    side = (y - ty) * c - (x - tx) * s
-    if -2.8 < along < 3.6 and abs(side) < 2.26:
-        outward = math.copysign(1.0, side)
-        for offset in (2.73, 2.38, 2.05):
-            delta = outward * offset - side
-            point = (x - s * delta, y + c * delta)
-            if clear(start, point, 0.72):
-                return point, False
-    if -2.95 < along < 3.75 and abs(side) >= 2.26:
-        delta = (goal[1] - ty) * c - (goal[0] - tx) * s
-        if delta * side < 0 or abs(delta) < 1.9:
-            # Track alongside until there is room to go around the end.
-            gap = (-3.1 if along < 0.4 else 3.95) - along
-            point = (x + c * gap, y + s * gap)
-            if clear(start, point, 0.72):
-                return point, False
-    if goal == approach and math.dist(start, goal) < 1.25:
-        return end, True
-    return goal, goal == end
+def truck_blocks(trucks):
+    """Enclose the rear body and projecting tines, including on a turn."""
+    for x, y, yaw in trucks:
+        c, s = math.cos(yaw), math.sin(yaw)
+        yield (x + 0.52 * c, y + 0.52 * s, 1.65 * abs(c) + 0.94 * abs(s), 1.65 * abs(s) + 0.94 * abs(c))
+
+
+def traffic_path(start, end, trucks, gap):
+    """Local detour around every rig, using the same rack graph as the workers.
+
+    A moving truck can temporarily cover a waypoint or even the spill.
+    Approach from a reachable edge instead of shuttling between two
+    incompatible rack and truck avoidance commands.
+    """
+
+    def inside(p):
+        x, y = p
+        return -1.7 + gap <= x <= 57.7 - gap and abs(y) <= 19.7 - gap
+
+    obstacles = tuple(truck_blocks(trucks))
+    if not inside(start):
+        return [(max(-0.45, min(56.45, start[0])), max(-18.45, min(18.45, start[1])))], False
+    if not clear(start, start, gap):
+        return [off_shelf(start, gap + 0.20)], False
+    if not clear(start, start, gap, obstacles):
+        # Escape across the nearest open edge, never through a rack.
+        exits = []
+        for x, y, w, h in obstacles:
+            if abs(x - start[0]) > w + gap or abs(y - start[1]) > h + gap:
+                continue
+            for sign in (-1, 1):
+                for p in ((x + sign * (w + gap + 0.4), start[1]), (start[0], y + sign * (h + gap + 0.4))):
+                    if inside(p) and clear(start, p, gap) and clear(p, p, gap, obstacles):
+                        exits.append(p)
+        return [min(exits, key=lambda p: math.dist(start, p), default=start)], False
+    goal = off_shelf(off_shelf(end, gap + 0.06), gap + 0.06, obstacles)
+    path = route(start, goal, gap)
+    if not path:
+        return [], False
+    if all(inside(b) and clear(a, b, gap, obstacles) for a, b in zip([start] + path, path)):
+        return path, True
+    # Reuse static visibility edges. Add only the corners
+    # needed for dynamic obstacles. Never cut through an occupied rig.
+    graph = corners(gap)
+    dynamic = [
+        (x + sx * (w + gap + 0.15), y + sy * (h + gap + 0.15))
+        for x, y, w, h in obstacles
+        for sx in (-1, 1)
+        for sy in (-1, 1)
+    ]
+    dynamic = [p for p in dynamic if inside(p) and clear(p, p, gap) and clear(p, p, gap, obstacles)]
+    frontier = [(0.0, 0.0, start, [])]
+    visited = set()
+    while frontier:
+        _, cost, here, path = heapq.heappop(frontier)
+        if here in visited:
+            continue
+        visited.add(here)
+        if here == goal:
+            return path, True
+        fixed = (n for n, _ in graph[here]) if here in graph else graph
+        for p in (goal, *dynamic, *fixed):
+            if p in visited or not inside(p) or not clear(here, p, gap, obstacles):
+                continue
+            if (here not in graph or p not in graph) and not clear(here, p, gap):
+                continue
+            price = cost + math.dist(here, p)
+            heapq.heappush(frontier, (price + math.dist(p, goal), price, p, path + [p]))
+    return [], False
+
+
+def helper_target(start, end, truck, *, others=(), gap=0.78):
+    path, reaches = traffic_path(start, end, (truck, *others), gap)
+    return (path[0] if path else start), reaches and len(path) == 1
 
 
 @dataclass
@@ -144,7 +184,7 @@ class Walker:
         self.progress_at = t
 
 
-# Reserve packing spots beside the racks, away from the six loading bays.
+# Reserve packing spots beside the racks, away from loading bays.
 PACKING = [
     (9.0, 16.4),
     (24.0, 16.4),
@@ -254,6 +294,31 @@ class FloorOrder:
                 pos[1] + 0.64 * math.sin(self.angle),
                 1.11 - 0.81 * w.bend,
             )
+
+
+def carton_exit(pos, trucks, goal):
+    """Find room to turn with a box when a shelf blocks a sideways step."""
+    px, py = pos
+    candidates = []
+    for i in range(16):
+        a = i * math.pi / 8
+        dx, dy = math.cos(a), math.sin(a)
+        end = px + 2.6 * dx, py + 2.6 * dy
+        ahead = end[0] + 0.64 * dx, end[1] + 0.64 * dy
+        if not (0 < ahead[0] < 56 and abs(ahead[1]) < 18.5 and clear(pos, ahead, 0.42)):
+            continue
+        for tx, ty, heading in trucks:
+            # Keep both hands and feet on the same side of the chassis.
+            c, s = math.cos(heading), math.sin(heading)
+            along, across = (px - tx) * c + (py - ty) * s, (py - ty) * c - (px - tx) * s
+            u, v = dx * c + dy * s, dy * c - dx * s
+            if not clear((along, across), (along + 3.24 * u, across + 3.24 * v), 0.32, ((0.4, 0, 1.6, 0.6),)):
+                break
+            if math.dist(end, (tx, ty)) < 3.3:
+                break
+        else:
+            candidates.append(end)
+    return min(candidates, key=lambda p: math.dist(p, goal), default=None)
 
 
 class FloorTraffic:
@@ -435,6 +500,26 @@ class FloorTraffic:
             # Step sideways after stalling, then resume the original errand.
             if w.last_place is None or math.dist(pos, w.last_place) > 0.28:
                 w.last_move, w.last_place = t, pos
+            # Reserve the longer detour for a stalled picker inside the
+            # encounter radius. Let the ordinary sideways step work first.
+            if (
+                w.carrying
+                and on_duty
+                and t - w.last_move > 8.0
+                and t > w.aside_until
+                and any(math.dist(pos, q[:2]) <= ENCOUNTER_M for q in trucks)
+            ):
+                # Face the detour too. Sidestepping while the hands still
+                # point into the truck leaves the carton in its path.
+                end = carton_exit(pos, trucks, order.reach_at)
+                if end:
+                    # Route the rest of the errand around the parked rig.
+                    # Otherwise the picker immediately walks back into it.
+                    onward, _ = traffic_path(end, order.reach_at, trucks, 0.68)
+                    w.head_for([end, *onward], t)
+                    w.aside = ((end[0] - px) / 2.6, (end[1] - py) / 2.6)
+                    w.aside_until = t + 2.3 / speed
+                    w.last_move = t
             if t - w.last_move > 2.4 and t > w.aside_until:
                 for tx, ty, heading in trucks:
                     c, s = math.cos(heading), math.sin(heading)

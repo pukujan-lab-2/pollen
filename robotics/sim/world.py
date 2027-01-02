@@ -594,7 +594,11 @@ class WarehouseSim:
                     deck in c.geom and any(g in self._runner_ids[index] for g in c.geom)
                     for c in self.data.contact
                 )
-        elif abs(self.forklift_pose(index)[0] - bx) > (19 if index == 0 else 10):
+        elif (
+            abs(self.forklift_pose(index)[1] - by) > 11
+            if index == 3
+            else abs(self.forklift_pose(index)[0] - bx) > (19 if index == 0 else 10)
+        ):
             # Once the shelf has accepted the order, the supplier stages the next
             # pallet while the truck is still on the return leg.
             ax, ay, shelf = DOCKS[2 * index]

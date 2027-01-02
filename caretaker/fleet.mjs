@@ -1,4 +1,5 @@
 import http from 'node:http';
+import {orderBox,receiveBox,storeBox} from './garden.mjs';
 import {updateShipment} from './world.mjs';
 
 // Only the greenhouse server can submit orders. A disconnected viewer or
@@ -6,8 +7,10 @@ import {updateShipment} from './world.mjs';
 export function dispatcher(origin,s,save,broadcast){
   let pending=false,next=0;
   return async function poll(){
-    const lift=s.lift;
-    if(pending||!lift?.order||lift.receipt||Date.now()<next)return;
+    if(pending)return;
+    if(storeBox(s)||orderBox(s)){save();broadcast()}
+    const lift=s.lift??s.garden?.ticket;
+    if(!lift?.order||lift.receipt||Date.now()<next)return;
     pending=true;
     const {order,part}=lift;
     let shipment;
@@ -19,7 +22,9 @@ export function dispatcher(origin,s,save,broadcast){
       if(result.ok)shipment=await result.json();
     }catch{/* Keep the ticket and retry, never synthesize a receipt. */}
     finally{pending=false;next=Date.now()+(shipment?500:2000)}
-    if(s.lift===lift&&updateShipment(s,shipment)){save();broadcast()}
+    if(s.lift===lift?updateShipment(s,shipment):s.garden?.ticket===lift&&receiveBox(s,shipment)){
+      save();broadcast();
+    }
   };
 }
 

@@ -45,7 +45,7 @@ services:
     tmpfs:
       - /tmp:size=32m
     healthcheck:
-      test: ["CMD", "python", "-c", "from urllib.request import urlopen; import json; m=json.load(urlopen('http://127.0.0.1:18455/api/snapshot',timeout=4))['meta']; assert len(m['trucks'])==3 and all(t['ready'] for t in m['trucks'])"]
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; import json; m=json.load(urlopen('http://127.0.0.1:18455/api/snapshot',timeout=4))['meta']; assert len(m['trucks'])==4 and all(t['ready'] for t in m['trucks'])"]
       interval: 25s
       timeout: 6s
       retries: 3

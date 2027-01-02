@@ -57,6 +57,15 @@ def itinerary(lap, truck_index=0, pickup=0.66, shelf=1.62):
             ((26, -9), (26, 9), (1.55, 9), (1.55, 0), (5, 0)),
         )
         empty = (exit_drop[-1], *returns[lap % len(returns)], origin)
+    elif truck_index == 3:
+        # East service aisle. Back into the turning pocket, square up to
+        # the opposite shelf, then retrace the manoeuvre in the other gear.
+        origin, dest = (54.6, -7.58), (54.6, 7.58)
+        take, put = (54.6, -9.17), (54.6, 9.17)
+        exit_pick = (origin, (54.6, -2), (50.5, -2))
+        loaded = (exit_pick[-1], (54.6, -2), dest)
+        exit_drop = (dest, (54.6, 2), (50.5, 2))
+        empty = (exit_drop[-1], (54.6, 2), origin)
     else:
         # Opposite ends of the hall use the same manoeuvres rotated 180°.
         def point(x, y):
@@ -115,6 +124,7 @@ class HallPlanner(KinematicPlanner):
         self.jobs = itinerary(0, truck_index, *heights)
         self.phase = self.jobs[0].name
         self.yield_lane = False
+        self.await_work = False
         self.blocked_since = None
         self.retreat_to = None
         self.retry_after = 0
@@ -123,6 +133,8 @@ class HallPlanner(KinematicPlanner):
         self.probe_settled = 0
 
     def request_lane(self, st):
+        if self.truck_index == 3:
+            return None
         if self.truck_index:
             if self.phase in ("turn_out", "travel_to_drop", "back_out", "return_to_pickup"):
                 return "north" if self.truck_index == 1 else "south"
@@ -216,6 +228,8 @@ class HallPlanner(KinematicPlanner):
             prop = self._build(state.sim_ns, speed, steer, job.name, reason or job.name)
             return dict(prop, lift_rate_mps=round(lift, 4), clamp_target=clamp)
 
+        if self.await_work and job.name=="raise_pickup":
+            return command(reason="await_work_order")
         if state.dark_environment or state.smoke_haze_est > 0.42:
             return command(reason="hold_low_visibility")
         if job.lift is not None:

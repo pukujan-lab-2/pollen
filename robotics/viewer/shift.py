@@ -15,11 +15,11 @@ from robotics.sim.world import WarehouseSim
 from robotics.viewer.traffic import FloorTraffic
 
 
-def warehouse() -> SceneConfig:
+def warehouse(fleet_size=3) -> SceneConfig:
     return SceneConfig(
         mode="warehouse60",
         repeat_deliveries=True,
-        fleet_size=3,
+        fleet_size=fleet_size,
         rack_shake=True,
         forklift_start=(5, 2.68, math.pi / 2),
         include_pedestrian=True,
@@ -34,7 +34,7 @@ def warehouse() -> SceneConfig:
 
 
 class Shift:
-    def __init__(self, seed: int):
+    def __init__(self, seed: int, fleet_size: int = 3):
         self.rng = random.Random(seed)
         self._bag: list[str] = []
         self.next_at = 1.5
@@ -49,7 +49,7 @@ class Shift:
         self.drop: tuple[float, float] | None = None
         self.shake = 0.0
         self.sweep_target = (0.0, 0.0)
-        self.counts = [0] * (len(BAYS) // 2)
+        self.counts = [0] * fleet_size
         self.delivered = set()
         self.spill = False
         self.loading_since = {}

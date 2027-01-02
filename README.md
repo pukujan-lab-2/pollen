@@ -4,7 +4,7 @@ Pip has a greenhouse to save, a workshop to run and a warehouse full of people w
 
 [Visit the greenhouse](https://pollen.design-bakery.com/) · [Open the warehouse](https://pollen.design-bakery.com/forklift)
 
-In this checkout, Pip requests a box from the [three-truck warehouse](robotics/README.md). A forklift picks up a pallet, delivers it to a receiving shelf and backs clear. The hatch passes one box to Pip. The supply count changes only after Pip carries the box to storage. All equipment is simulated.
+Four forklifts share the [warehouse](robotics/README.md). One receives pallets, one puts stock away, one ships orders and one keeps the greenhouse supplied. The garden drop box stores one box at a time while Pip works. All equipment is simulated.
 
 [![Pip beside a row of greenhouse plants. Can Pip save the plants?](caretaker/previews/greenhouse.png)](https://pollen.design-bakery.com/)
 
@@ -13,8 +13,8 @@ In this checkout, Pip requests a box from the [three-truck warehouse](robotics/R
 | Open | Try this | Who sees it? |
 | --- | --- | --- |
 | [Greenhouse](https://pollen.design-bakery.com/) | When the lab is free, choose **New experiment**. Give Pip a problem and a fix. Watch the attempts in **Lab journal**. | Everyone watches the same experiment. |
-| [Truck cameras](http://127.0.0.1:18442/forklift) | Follow a truck, switch to its cab or flick the ball. Open **Sensor report** for clearance, predictions and incidents. | Everyone sees the same motion and disturbances. Camera choices stay local. |
-| [Pip’s shipment](http://127.0.0.1:18442/forklift#pip) | Follow the assigned truck during an order. Select a truck manually to stop following the order. | Both views use the same shipment and clock for the warehouse. |
+| [Truck cameras](http://127.0.0.1:18442/forklift) | Follow a truck, switch to its cab or flick the ball. Open **Sensor report** for inventory, clearance, predictions and incidents. | Everyone sees the same motion and disturbances. Camera choices stay local. |
+| [Pip’s shipment](http://127.0.0.1:18442/forklift#pip) | Follow Truck 4 during a garden delivery. Select a truck manually to stop following the order. | Both views use the same shipment and clock for the warehouse. |
 
 ## What is the AI doing?
 
@@ -35,7 +35,7 @@ npm start
 
 Open [the local greenhouse](http://127.0.0.1:18442/) or [the local forklift](http://127.0.0.1:18442/forklift). Use the server URL so the page can load its scripts, styles and simulation data.
 
-`npm start` starts the warehouse on loopback port 18455 and waits for all three controllers before starting the greenhouse. Set `POLLEN_TWIN_URL` to use an existing warehouse service. The forklift runs without provider credentials. The development server also tries the owner’s Octo integration on startup. Pip’s full repair loop needs a reachable model provider. For a self-contained check with simulated provider responses, run the checks below instead. See [local integrations and data](docs/architecture.md#local-integrations-and-data).
+`npm start` starts the warehouse on loopback port 18455 and waits for all four trucks before starting the greenhouse. Set `POLLEN_TWIN_URL` to use an existing warehouse service. The forklift runs without provider credentials. The development server also tries the owner’s Octo integration on startup. Pip’s full repair loop needs a reachable model provider. For a self-contained check with simulated provider responses, run the checks below instead. See [local integrations and data](docs/architecture.md#local-integrations-and-data).
 
 ## Verify a change
 

@@ -6,7 +6,7 @@ import {parts,colors} from './grid.mjs';
 import {gameBall} from './traffic.js';
 import {truckHUD} from './truck-hud.js';
 
-export const fleetColors=['#25d8fc','#ffb338','#c397ff'];
+export const fleetColors=['#25d8fc','#ffb338','#c397ff','#6df3af'];
 const mint='!#69ffdc',cyan='!#61e3ff',steel='#879bb8',rail='#445478',ink='#172640';
 // Z-up physics to Three's Y-up (x, z, -y), including tumbling bodies.
 function orient(node,q){
@@ -33,6 +33,7 @@ function rack(scene,x,z,index){
     box(deck,0,y,0,12.12,.13,1.72,steel);
     for(const s of [-1,1])box(deck,0,y,.87*s,12.12,.045,.03,tint);
     for(let i=0;i<12;i++){
+      if(index<2&&level===0)continue; // The eight live stock slots.
       if((i*5+level+index)%7<2)continue;
       const c=['#bc7339','#89acbb','#da7729','#579fc1','#d89f5d'][(i+level+index)%5];
       const pack=carton(deck,c,i-5.5,y+.07,0);
@@ -152,7 +153,8 @@ function floor(scene,{racks,docks,tags,bays},walls){
     }
     box(dock,0,h-.065,.575,2.52,.095,.03,color);
     box(dock,0,2.98,-.35,2.74,.51,.2,ink,.05);
-    mark(dock,label,0,2.98,-.239,2.75,color.slice(1));
+    const zone=['Inbound','Receiving','Sort','Racks','Pick','Outbound','Garden','Drop box'][i];
+    mark(dock,label+' · '+zone,0,2.98,-.239,2.65,color.slice(1));
     for(const side of [-1,1])box(dock,side*1.22,2.98,-.23,.064,.26,.04,color);
   });
   batch(shell);
@@ -301,7 +303,20 @@ export function hall(scene,layout,embedded=false){
     for(const {wall,axis} of walls)if(axis==='z'&&wall.position.z>0)wall.visible=false;
   }
   const objects=[];
-  const fleet=fleetColors.map((color,i)=>{
+  // Lower shelves A01–A04 and B01–B04 mirror posted stock. A rack
+  // move changes visible boxes only after the load and forks separate.
+  const slots=Array.from({length:8},(_,i)=>{
+    const row=rows[Math.floor(i/4)],shelf=group(row.node,(i%4)*3-4.5,.37,0);
+    return colors.map(color=>{
+      const set=group(shelf);
+      const goods=Array.from({length:4},(_,k)=>{
+        const pack=carton(set,color,(k%2-.5)*1.1,0,(k<2?-.36:.36));
+        pack.scale.set(.96,1,.74);batch(pack);return pack;
+      });
+      return {set,goods};
+    });
+  });
+  const fleet=fleetColors.slice(0,layout.docks.length/2).map((color,i)=>{
     const layer=group(scene),pallet=group(scene);
     const drive=forklift(layer,true,true,color);
     box(pallet,0,0,0,.8,.14,1.2,'#a57549',.02);
@@ -389,11 +404,12 @@ export function hall(scene,layout,embedded=false){
       ctx.fillStyle=color??(kind==='ball'?'#eaff55':'#ff9ac5');
       ctx.beginPath();ctx.arc(node.position.x,node.position.z,.65,0,pi*2);ctx.fill();
     }
+    const compact=ctx.canvas.getAttribute('aria-expanded')!=='true';
     for(const [i,{pose:q}] of fleet.entries()){
-      ctx.save();ctx.translate(q.x,q.z);
-      ctx.beginPath();ctx.arc(0,0,2.1,0,pi*2);ctx.fillStyle=q.color;ctx.fill();
+      ctx.save();ctx.translate(Math.max(.8,Math.min(55.2,q.x)),q.z);
+      ctx.beginPath();ctx.arc(0,0,compact?3.45:2.1,0,pi*2);ctx.fillStyle=q.color;ctx.fill();
       if(q===pose){ctx.strokeStyle='white';ctx.lineWidth=.48;ctx.stroke()}
-      ctx.fillStyle='#071a32';ctx.font='bold 3.2px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillStyle='#071a32';ctx.font=compact?'bold 5.5px sans-serif':'bold 3.2px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
       ctx.fillText(i+1,0,.16);ctx.restore();
     }
     ctx.translate(pose.x,pose.z);ctx.rotate(pi/2-pose.yaw);
@@ -434,6 +450,14 @@ export function hall(scene,layout,embedded=false){
       pallet.position.set(px,pz+.08,-py);
       orient(pallet,m.cargo_q);
       manifests.forEach((label,k)=>label.visible=m.supply===parts[k]);
+    });
+    const stock=meta.operations?.racks??meta.racks??[];
+    slots.forEach((slot,i)=>{
+      const item=stock.find(b=>b.slot===i+1);
+      slot.forEach(({set,goods},k)=>{
+        set.visible=parts[k]===item?.part;
+        if(set.visible)goods.forEach((p,n)=>p.visible=n<item.qty);
+      });
     });
     pose=fleet[selected].pose;
     drawTrail(pose,labels);

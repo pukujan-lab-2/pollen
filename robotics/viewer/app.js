@@ -6,6 +6,7 @@ import {tour} from '../../caretaker/tour.js';
 import {effects} from '../../caretaker/effects.mjs';
 import {gestures} from '../../caretaker/camera.js';
 import {hall,fleetColors,observerFrame,interpolate} from '../../caretaker/hall.js';
+import {parts} from '../../caretaker/grid.mjs';
 import {sensorCharts} from './charts.js';
 import {comparison} from './comparison.js';
 import report from './report.html';
@@ -83,7 +84,7 @@ function mount(){
     const button=document.createElement('button');
     button.textContent=String(i+1);button.dataset.truck=i+1;
     button.style.setProperty('--paint',color);
-    button.title='Follow truck '+(i+1);button.setAttribute('aria-label',button.title);
+    button.title='Follow truck '+(i+1)+' · '+['Receiving','Putaway','Dispatch','Garden'][i];button.setAttribute('aria-label',button.title);
     button.onclick=()=>{
       followSupply=false;selected=i;
       if(!cab)recenter('truck');
@@ -163,7 +164,7 @@ function mount(){
   flick.onclick=()=>disturb(flick,'ball_flick');
   $('pushCarton').onclick=()=>disturb($('pushCarton'),'carton_push');
   tour(true,null,[
-    ['One warehouse','Three trucks share the aisles. Select a truck to follow its load and see its sensor readings.','route'],
+    ['One warehouse','Four trucks handle receiving, storage, shipping and garden deliveries. Pick a truck to see its work order and sensors.','route'],
     ['Ride along','Pick a direction to look out from the cab. Follow lets you watch the flagger, sweeper or ball without changing the run.'],
     ['Watch the gap','See how the truck checks clearance on all sides. The JEPA trucks compare three actions for the next two seconds. A separate guard can brake any truck.']
   ]);
@@ -218,18 +219,53 @@ function reportContacts({count,latest:hit,write_failed},t){
   return t-at<5?truck+' made contact with a person.':'';
 }
 
+const rackCode=slot=>(slot<=4?'A':'B')+'0'+(1+(slot-1)%4);
+let inventoryStamp;
+function workOrders(ops){
+  const ledger=$('stockLedger');
+  ledger.hidden=!ops;
+  if(!ops)return;
+  const {tasks,inbound,racks,moves,totals}=ops,task=tasks[selected],job=task.job;
+  const cargo=job?job.qty+' × '+job.part+(job.slot?' · '+rackCode(job.slot):''):'';
+  write($('workOrder'),ops.error?'Waiting to save inventory':job?
+    task.state+' · '+cargo+' · Lot '+job.batch:task.state);
+  if(!ledger.open)return;
+  const stamp=JSON.stringify([tasks,totals,ops.error]);
+  if(stamp===inventoryStamp)return;
+  inventoryStamp=stamp;
+  write($('stockSummary'),racks.length+' / '+ops.slots+' slots · '+totals[2]+' shipped · '+totals[3]+' to garden');
+  const count=(rows,p)=>rows.reduce((sum,b)=>sum+(b?.part===p?b.qty:0),0);
+  const reserved=tasks.slice(2).map(t=>t.job);
+  $('materialCounts').replaceChildren(...parts.map(p=>{
+    const tr=document.createElement('tr');
+    for(const value of [p,count(inbound,p),count(racks,p),count(reserved,p)]){
+      const td=document.createElement('td');td.textContent=value;tr.append(td);
+    }
+    return tr;
+  }));
+  write($('stockNote'),'Reserved boxes count toward rack stock until unloading finishes.');
+  const line=(title,detail)=>{
+    const li=document.createElement('li'),label=document.createElement('strong');
+    label.textContent=title;li.append(label,document.createTextNode(detail));return li;
+  };
+  $('assignments').replaceChildren(...tasks.map(({role,state,job},i)=>
+    line((i+1)+' · '+role,job?job.part+' · '+state:state)));
+  $('posted').replaceChildren(...(moves.length?moves.slice(0,6).map(m=>line(m.role+' · Lot '+m.batch,
+    m.qty+' × '+m.part+(m.slot?' · '+rackCode(m.slot):''))):[line('No transfers yet','')]));
+}
 function reportFrame(frame){
   const {meta,t}=frame,m={...meta,...meta.trucks[selected]};
   const recent=m.incidents[0],front=m.forecasts;
   const route=m.returning?m.drop+' → '+m.pickup:m.pickup+' → '+m.drop;
   const alert=reportContacts(m.failures,t);
-  const job=meta.shipment;
-  const delivery=job&&job.phase!=='ready'?
+  const job=meta.shipment,task=meta.operations?.tasks[selected];
+  workOrders(meta.operations);
+  const delivery=job&&job.phase!=='ready'&&job.truck===selected+1?
     'Pip · '+job.part+(job.truck?' · Truck '+job.truck+' · '+job.phase:' · Waiting for pickup'):'';
   write($('taskLine'),alert||delivery||(recent&&t-recent.at<4.5?recent.text:m.summary));
   write($('simClock'),'Live · '+clock(t));
   write($('bayLabel'),route);
-  write($('truckName'),'Truck '+(selected+1)+' · '+route);
+  write($('truckName'),'Truck '+(selected+1)+' · '+(task?task.role+' · ':'')+route);
   if(!summary.hidden){charts.paint(meta,selected);compare(meta,selected)}
   write($('ultrasound'),m.ultrasound_m.toFixed(2)+' m');
   write($('detours'),String(m.detours));
@@ -239,12 +275,14 @@ function reportFrame(frame){
   write($('picked'),String(m.floor_pickups));
   const speed=Math.abs(m.speed_mps);
   write($('speed'),(speed<.04?0:speed).toFixed(1)+' m/s');
-  write($('load'),m.forklift_carrying?(job?.truck===selected+1&&job.phase==='carrying'?job.part+' for Pip':'Pallet on forks'):'Empty forks');
+  write($('load'),task?task.role+' · '+(task.job?task.job.part:task.state):m.forklift_carrying?'Pallet on forks':'Empty forks');
   write($('reason'),m.summary);
   write($('height'),m.fork_height.toFixed(2)+' m');
   const state=m.guard==='latched_fault'?'Stopped':m.guard==='routine_yield'?(speed<.04?'Brake held':'Braking'):m.waiting?'Waiting':'Clear';
   write($('guardState'),state);$('guardState').toggleAttribute('data-hold',m.guard!=='clear'||m.waiting);
   write($('delivered'),String(m.deliveries));
+  write($('armState'),Math.max(0,m.barrier_m).toFixed(2)+' m');
+  write($('brushState'),m.brush_gap_m==null?'Patrol':m.brush_gap_m<1.1?'Sweeping':m.brush_gap_m.toFixed(1)+' m to glass');
   write($('flagState'),{red:'Red',amber:'Amber',off:'Off'}[m.flagger_beacon]);
   $('predictions').hidden=!Object.keys(front).length;
   for(const [id,model] of [['dots','JEPA Dots 2'],['hierarchy','H-JEPA']]){
@@ -282,8 +320,9 @@ function connected(on){
 function receive({observer:o,meta,history}){
   const snapshot=o.type==='ViewSnapshotV1';
   if(!snapshot&&current&&o.sim_ns<=current.ns)return;
-  if(followSupply&&meta.shipment?.truck&&meta.shipment.phase!=='ready'&&selected!==meta.shipment.truck-1){
-    selected=meta.shipment.truck-1;
+  const garden=meta.operations?3:(meta.shipment?.truck??1)-1;
+  if(followSupply&&selected!==garden){
+    selected=garden;
     recenter('truck');
   }
   charts.receive({meta,history});

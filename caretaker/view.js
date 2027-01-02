@@ -247,9 +247,10 @@ export function view(motion,sound){
       toggle.style.left=tx+'px';toggle.style.top=ty+'px';
     }
     const [sx,sy]=coords(V(0,2.6,-30)),pin=$('simPin');
-    const tag=!motors?'Warehouse offline':s.lift?.truck?'Truck '+s.lift.truck+' · '+s.lift.part:'3 trucks · Live';
+    const lift=s.lift??s.garden?.ticket;
+    const tag=!motors?'Warehouse offline':lift?.truck?'Truck '+lift.truck+' · '+lift.part:motors.length+' trucks · Live';
     if(pin.lastChild.nodeValue!==tag)pin.lastChild.nodeValue=tag;
-    const href=s.lift?.truck?'/forklift#pip':'/forklift';
+    const href=lift?.truck?'/forklift#pip':'/forklift';
     if(pin.getAttribute('href')!==href)pin.href=href;
     pin.hidden=sx<44||sx>span-44||sy<top-25||sy>h-bottom-2||(!dock.hidden&&mobile);
     if(!pin.hidden){

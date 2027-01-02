@@ -35,7 +35,7 @@ if(!process.env.POLLEN_TWIN_URL){
     try{
       const response=await fetch(process.env.POLLEN_TWIN_URL+'/api/snapshot',{signal:AbortSignal.timeout(2000)});
       const {meta}=await response.json();
-      if(meta.trucks.length===3&&meta.trucks.every(truck=>truck.ready))break;
+      if(meta.trucks.length===4&&meta.trucks.every(truck=>truck.ready))break;
       console.error('Warehouse models unavailable. Check the six ONNX files in the checkpoints directory.');
       stop(1);
     }catch{

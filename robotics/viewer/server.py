@@ -38,10 +38,12 @@ from robotics.telemetry.events import contact_rows, row
 from robotics.telemetry.recorder import Recorder, configured_recorder, drive_row, scene_row
 from robotics.viewer.failures import ContactLog, ForecastTrace
 from robotics.viewer.outcomes import Outcomes
+from robotics.viewer.operations import Operations
 from robotics.viewer.shift import Shift, warehouse
-from robotics.viewer.traffic import helper_target
+from robotics.viewer.traffic import clear, helper_target, truck_blocks
 from robotics.viewer.supply import SupplyDesk
 
+LIVE_FLEET = (*POLICIES, POLICIES[0])
 VIEWER_DIR = Path(__file__).resolve().parent
 ROBOTICS_DIR = VIEWER_DIR.parent
 REPO_ROOT = ROBOTICS_DIR.parent
@@ -213,13 +215,14 @@ class TruckDriver:
 
 
 def floor_frame(payload):
-    """The greenhouse needs moving bodies, not three complete sensor reports."""
+    """The greenhouse needs moving bodies, not complete sensor reports."""
     meta = payload["meta"]
     keys = ("id", "cargo", "supply", "cargo_q", "fork_height", "forklift_carrying", "returning",
             "speed_mps", "steer", "suspension")
     visible = ("light_level", "smoke_density", "rack_offset", "rack", "falling", "ball_q", "cart_yaw",
                "kick", "parcels", "workers", "flagger_beacon", "barrier_m", "cleanup_sweeping", "extra_actors")
     reduced = {k: meta[k] for k in visible}
+    reduced["racks"] = (meta.get("operations") or {}).get("racks",[])
     reduced["trucks"] = [{k: truck[k] for k in keys} for truck in meta["trucks"]]
     reduced["failures"] = {"latest": meta["failures"]["latest"]}
     frame = {"observer": payload["observer"], "meta": reduced}
@@ -270,8 +273,8 @@ class TwinRuntime:
                 except Exception:
                     logger.exception("Could not load surround predictor for %s", label)
         self.seed = seed if seed is not None else random.randrange(1, 2**31)
-        self.shift = Shift(self.seed)
-        cfg = warehouse()
+        self.shift = Shift(self.seed, len(assignment))
+        cfg = warehouse(len(assignment))
         self.sim = WarehouseSim(cfg, seed=self.seed)
         self.epoch = self.sim.epoch
         if len(assignment) != len(self.sim.trucks):
@@ -279,7 +282,11 @@ class TwinRuntime:
         self.drivers = [TruckDriver(self.sim, self.seed, truck, assignment[truck.index]) for truck in self.sim.trucks]
         self.shift.supply(self.sim, first_load)
         self.failures = ContactLog(self.sim, self.seed, failure_dir)
-        self.desk = SupplyDesk(self.failures.run, self.seed, recorder)
+        self.desk = (
+            Operations(self.failures.run, self.seed, recorder, failure_dir)
+            if len(assignment) == 4
+            else SupplyDesk(self.failures.run, self.seed, recorder)
+        )
         self.aisles = AisleCoordinator()
         self.outcomes = Outcomes(self.sim, self.drivers, self.failures)
         self.bridge = ObserverBridge(self.sim)
@@ -287,13 +294,15 @@ class TwinRuntime:
         self._fleet_commands = {}
         self._deploy = False
         self._brush_reverse_until = 0.0
+        self._marker = None
+        self._helper_targets = {}
         if recorder:
             recorder.put(row(self.failures.run, self.seed, "run_start", 0, detail={
                 "policy": assignment, "models_sha256": versions, "forecast_role": "action_selection",
                 "surround_horizons_ms": [round(t*1000) for t in TIMES], "near_m": NEAR_M,
                 "horizon_ms": 1000, "trucks": len(self.drivers), "layout": cfg.mode,
                 "planner_hz": 10, "guard_hz": 50, "physics_hz": 200,
-                "bays": BAYS, "racks": RACKS, "docks": DOCKS,
+                "bays": BAYS[: 2 * len(self.drivers)], "racks": RACKS, "docks": DOCKS[: 2 * len(self.drivers)],
             }))
         if auto_start:
             self._thread = threading.Thread(target=self._run_loop, name="pollen-twin-loop", daemon=True)
@@ -336,26 +345,72 @@ class TwinRuntime:
                         field.y_min + (j + 0.5) * field.cell_size,
                     )
             trucks = [self.sim.forklift_pose(t.index) for t in self.sim.trucks]
-            self._deploy = self.beacon != "off" and all(
-                math.dist(self.sim.robot_pose("flagger")[:2], pose[:2]) > 4.0 for pose in trucks
-            )
-            marker = (max(8.0, min(42.0, dest[0] - 3.2)), 2.67 + 0.48 * math.sin(t * 0.6))
-            for role, (gx, gy), pace in (("cleanup", dest, 1.45), ("flagger", marker, 1.14)):
-                x, y, h = self.sim.robot_pose(role)
-                (gx, gy), final = helper_target(
-                    (x, y), (gx, gy), min(trucks, key=lambda tr: math.dist((x, y), tr[:2]))
+            # Stand beside the actual spill. Leave room to turn and extend
+            # the arm, and don't place a marker across a rack from the glass.
+            obstacles = tuple(truck_blocks(trucks))
+            if not shift.spill:
+                self._marker = None
+            elif (
+                not self._marker
+                or not 2.1 <= math.dist(self._marker, dest) <= 4.4
+                or not clear(self._marker, self._marker, 1.1, obstacles)
+            ):
+                spots = [
+                    (dest[0] + r * math.cos(a * math.pi / 8), dest[1] + r * math.sin(a * math.pi / 8))
+                    for r in (3.0, 4.0)
+                    for a in range(16)
+                ]
+                here = self.sim.robot_pose("flagger")[:2]
+                self._marker = min(
+                    (
+                        q
+                        for q in spots
+                        if 1 < q[0] < 55
+                        and abs(q[1]) < 17.6
+                        and clear(q, q, 1.95)
+                        and clear(q, dest, 0.1)
+                        and clear(q, q, 1.1, obstacles)
+                    ),
+                    key=lambda q: math.dist(q, here),
+                    default=None,
                 )
-                angle = math.remainder(math.atan2(gy - y, gx - x) - h, math.tau)
+            marker = self._marker if shift.spill and self._marker else (16.5, 1.85)
+            fx, fy, _ = self.sim.robot_pose("flagger")
+            self._deploy = (
+                self.beacon != "off"
+                and (self._marker is not None or not shift.spill)
+                and math.dist((fx, fy), marker) < 0.30
+                and clear((fx, fy), (fx, fy), 1.92)
+                and all(math.dist((fx, fy), pose[:2]) > 4 for pose in trucks)
+            )
+            for role, goal, pace in (("cleanup", dest, 1.45), ("flagger", marker, 1.14)):
+                x, y, h = self.sim.robot_pose(role)
+                gap = 0.79 if role == "cleanup" else 1.02
+                cached = self._helper_targets.get(role)
+                if (
+                    not cached
+                    or t >= cached[0]
+                    or math.dist(goal, cached[1]) > 0.26
+                    or math.dist((x, y), cached[2]) < 0.12
+                ):
+                    target, final = helper_target((x, y), goal, trucks[0], others=trucks[1:], gap=gap)
+                    self._helper_targets[role] = (t + 0.30, goal, target, final)
+                _, _, (gx, gy), final = self._helper_targets[role]
                 distance = math.hypot(gx - x, gy - y)
-                offset = 0.42 if final and role == "cleanup" else 0.05
+                angle = math.remainder(math.atan2(gy - y, gx - x) - h, math.tau)
+                offset = max(0.0, 0.42 - math.dist((gx, gy), goal)) if final and role == "cleanup" else 0.0
                 turn = max(-1.18, min(1.18, angle * 1.85))
-                speed = min(pace, max(-0.22, (distance - offset) * 2.3)) * max(0.0, math.cos(angle))
-                if not final and abs(angle) > 2.25:
-                    # Back away before rotating the brush out of a corner.
-                    speed = -0.52
+                speed = min(pace, max(0.0, (distance - offset) * 2.3)) * max(0.0, math.cos(angle))
+                if (
+                    role == "flagger"
+                    and (not clear((x, y), (x, y), gap) or abs(y) > 18.65)
+                    and math.cos(angle) < -0.12
+                ):
+                    # Alongside a rack, back away before swinging the retracted arm.
+                    speed, turn = -0.55, 0.0
+                if distance < 0.06 or (role == "flagger" and final and distance < 0.12):
+                    turn = speed = 0.0
                 if role == "cleanup":
-                    # A corner of the wide brush can catch while pivoting.
-                    # Let the chassis back clear before attempting the turn.
                     brush = self.sim._geom_id["clean_brush"]
                     if (
                         t >= self._brush_reverse_until
@@ -365,7 +420,7 @@ class TwinRuntime:
                         self._brush_reverse_until = t + 0.55
                     if t < self._brush_reverse_until:
                         speed, turn = -0.58, 0.0
-                if final and distance < 0.12 and role == "flagger":
+                elif not self._deploy and self.sim.data.joint("barrier_deploy").qpos[0] > 0.08:
                     speed = turn = 0.0
                 self._fleet_commands[role] = speed, turn
         speed, turn = self._fleet_commands["flagger"]
@@ -387,6 +442,7 @@ class TwinRuntime:
             lanes = [d.planner.request_lane(st) for d, st in zip(self.drivers, states)]
             for d, st, wait in zip(self.drivers, states, self.aisles.update(lanes, self.desk.priority)):
                 d.planner.yield_lane = wait
+                d.planner.await_work = isinstance(self.desk, Operations) and not d.truck.manifest
                 base = d.planner.propose(st)
                 name = d.policy.name
                 try:
@@ -462,6 +518,7 @@ class TwinRuntime:
             "trucks": trucks,
             "readings": [d.readings() for d in self.drivers],
             "shipment": self.desk.current,
+            "operations": self.desk.summary(trucks) if isinstance(self.desk, Operations) else None,
             "fleet_deliveries": sum(shift.counts),
             "mode": sim.cfg.mode,
             "policy": "sensor_comparison",
@@ -481,7 +538,9 @@ class TwinRuntime:
                 None,
             ),
             "floor_pickups": sum(job.pickups for job in shift.traffic.orders.values()),
-            "parcels": [sim.data.joint(f"parcel_{i}_free").qpos.round(4).tolist() for i in range(len(ORDERS))],
+            "parcels": [
+                sim.data.joint(f"parcel_{i}_free").qpos.round(4).tolist() for i in range(len(ORDERS))
+            ],
             "workers": {
                 w.name: [
                     round(w.bend, 2),
@@ -497,6 +556,12 @@ class TwinRuntime:
             "flagger_beacon": self.beacon,
             "barrier_m": round(float(sim.data.qpos[sim._jnt_adr["barrier_deploy"][0]]), 3),
             "cleanup_sweeping": shift.spill,
+            "brush_gap_m": round(
+                math.dist(sim.robot_pose("cleanup")[:2], sim.hazards.centroid_xy() or shift.sweep_target), 2
+            )
+            if shift.spill
+            else None,
+            "barrier_deployed": self._deploy,
             "extra_actors": extras,
             "incidents": list(shift.history),
             "failures": self.failures.summary(),
@@ -522,10 +587,10 @@ class TwinRuntime:
                 "recording": self.recorder.status() if self.recorder else None,
                 "layout": {
                     "racks": RACKS,
-                    "docks": DOCKS,
+                    "docks": DOCKS[: 2 * len(self.drivers)],
                     "carton_heights": [2*float(self.sim.model.geom(t.prefix+"cargo_box").size[2])
                                        for t in self.sim.trucks],
-                    "bays": BAYS,
+                    "bays": BAYS[: 2 * len(self.drivers)],
                     "people": WALKERS,
                     "tags": TAGS,
                     "parcel_count": len(ORDERS),
@@ -786,7 +851,7 @@ def main() -> None:
     port = int(os.environ.get("POLLEN_TWIN_PORT", "18455"))
     host = os.environ.get("POLLEN_TWIN_HOST", "127.0.0.1")
     failures = Path(os.environ.get("POLLEN_FAILURE_DIR", ROBOTICS_DIR / "artifacts" / "failures"))
-    runtime = TwinRuntime(failure_dir=failures, recorder=configured_recorder())
+    runtime = TwinRuntime(assignment=LIVE_FLEET, failure_dir=failures, recorder=configured_recorder())
 
     def stop(*_):
         raise KeyboardInterrupt

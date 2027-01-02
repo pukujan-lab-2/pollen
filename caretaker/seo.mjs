@@ -4,16 +4,16 @@ const pages={
   '/':{
     title:'Test an LLM in a Live 3D Greenhouse | Pollen',
     heading:'Can an LLM keep a greenhouse alive?',
-    description:'Test an LLM by giving Pip a greenhouse emergency. Watch Pip choose tools and request supplies from three forklifts in a shared warehouse.',
+    description:'Test an LLM by giving Pip a greenhouse emergency. Watch Pip choose tools and receive supplies from four forklifts in a shared warehouse.',
     story:'A pipe is leaking. Can Pip’s language model figure out which tool will save the plants? Start a new experiment when the lab is free, or follow the repair already underway. Everyone watches the same robot at work.',
     image:'greenhouse',alt:'Pip, a small white robot, beside three rows of plants in the Pollen greenhouse.',
     link:'Explore the JEPA forklift simulation',other:'/forklift'
   },
   '/forklift':{
     title:'Test a JEPA Prediction Model in a 3D Forklift Lab | Pollen',
-    heading:'Can three forklifts keep Pip supplied?',
-    description:'Follow three forklifts in a shared 3D warehouse. Compare JEPA predictions, onboard sensors and actual deliveries to Pip’s greenhouse.',
-    story:'Follow a pallet from pickup to delivery. Open the sensor report to compare the three trucks as they navigate moving crowds, obstacles and changes in visibility.',
+    heading:'Can four forklifts keep Pip supplied?',
+    description:'Follow four forklifts in a shared 3D warehouse. Compare JEPA predictions, onboard sensors and actual deliveries to Pip’s greenhouse.',
+    story:'Follow a pallet from pickup to delivery. Open the sensor report to compare the four trucks as they navigate moving crowds, obstacles and changes in visibility.',
     image:'forklift-trials',alt:'Pollen’s forklift camera shows three fallen boxes and a trial report comparing JEPA’s predicted clearance with the simulator’s measurement.',
     link:'Test an LLM in Pip’s greenhouse',other:'/'
   }

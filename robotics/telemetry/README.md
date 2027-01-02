@@ -8,6 +8,7 @@ Octo's Pollen workspace owns the run log, evaluation reports and project notes. 
 | `decision` | Each truck at 10 Hz. Sensor summaries, 36 LiDAR sectors, near-field XYZ in mm, planner points, 52 input features, candidate predictions, proposal, approved command, guard reason, load state and both one-second forecasts when available |
 | `guard` | Intervening 20 ms ticks. Read with decisions to reconstruct all 50 Hz brake, speed and steering commands and measured clearance checks |
 | `supply` | Pip’s order ID, part, truck, lot, bays, retries, and times of pickup, receipt and clearance. Match `detail.order` to the greenhouse dispatch and deposit. |
+| `transfer` | Posted warehouse move with role, material, quantity, batch, slot when applicable and order ID. A garden move also produces a supply receipt. |
 | `outcome` | A completed encounter, pickup, job, rack strike or unsupported release. Includes controller, verdict and supporting evidence. A moving breach fails even if contact occurs after the truck stops |
 | `scene` | Observer state at 20 Hz on the integrated viewer, including poses, workers, parcels, hazards and disturbances. Kept outside the driving inputs |
 | `disturbance`, `contact` | Accepted pushes and person contacts. The contact detector checks every 5 ms. Point velocities alone cannot establish responsibility |

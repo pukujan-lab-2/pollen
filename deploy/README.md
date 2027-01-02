@@ -49,7 +49,7 @@ Expect a matching tag, `healthy` and `{"ok":true}`. The health endpoint proves t
 
 ## State and rollback
 
-The warehouse runs on a private Compose network behind the web service. Its 768 MiB memory limit and 1.5 CPU limit are separate from the web service. Contact logs use `pollen-warehouse-incidents`. The warehouse restarts with a fresh shift. The greenhouse resubmits open tickets and keeps completed receipts. This configuration does not mount local Octo credentials or export hosted telemetry to DuckLake.
+The warehouse runs on a private Compose network behind the web service. Its 768 MiB memory limit and 1.5 CPU limit are separate from the web service. Contact logs and the warehouse stock checkpoint (`stock.json`) share `pollen-warehouse-incidents`. The warehouse restarts with a fresh shift. The greenhouse resubmits open tickets and keeps completed receipts. This configuration does not mount local Octo credentials or export hosted telemetry to DuckLake.
 
 A single non-root Node process owns the greenhouse. Compose sets a 256 MiB limit and read-only filesystem. The writable `pollen-public-state` volume mounts at `/lab/caretaker/.state`. Preserve it across releases. The hosted lab skips the Mac’s Octo sync and private checkpoint.
 
