@@ -11,7 +11,8 @@ from robotics.telemetry.events import row
 from robotics.viewer.supply import PARTS, SupplyDesk, cleared_deck, on_deck
 
 ROLES = ("Receiving", "Putaway", "Dispatch", "Garden")
-WAITING = ("Inbound full", "Awaiting freight", "Awaiting stock", "Standby")
+WAITING = ("Awaiting freight", "Awaiting freight", "Awaiting stock", "Standby")
+INBOUND_CAPACITY = 6
 BATCH = 4
 SLOTS = 8
 log = logging.getLogger(__name__)
@@ -54,7 +55,7 @@ class Operations(SupplyDesk):
     def _plan(self, i):
         waiting, racks = self.stock["inbound"], self.stock["racks"]
         if i == 0:
-            if len(waiting) >= 6:
+            if len(waiting) >= INBOUND_CAPACITY:
                 return None
             # Replenish the least abundant material, counting inbound stock too.
             part = min(PARTS, key=lambda p: sum(b["qty"] for b in waiting + racks if b["part"] == p))
@@ -194,8 +195,12 @@ class Operations(SupplyDesk):
         for i, job in enumerate(self.jobs):
             if job:
                 state = "Unloading" if "received" in job else "In transit" if "picked" in job else "Assigned"
+            elif trucks[i]["replacing_load"]:
+                state = "Replacing load"
             elif trucks[i]["returning"]:
                 state = "Returning"
+            elif i == 0 and len(self.stock["inbound"]) >= INBOUND_CAPACITY:
+                state = "Inbound full"
             elif i == 1 and len(self.stock["racks"]) >= SLOTS:
                 state = "Racks full"
             elif i == 3 and self.current and self.current["phase"] != "ready":

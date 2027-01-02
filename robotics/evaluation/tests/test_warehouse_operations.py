@@ -233,3 +233,22 @@ def test_box_carrier_finishes_the_errand_around_a_parked_truck(index, truck, sta
         assert math.dist(sim.forklift_pose(index)[:2], truck[:2]) < 0.05
     finally:
         rt.shutdown()
+
+
+def test_refused_pallet_is_distinct_from_a_full_inbound_queue():
+    rt = TwinRuntime(auto_start=False, seed=5, assignment=LIVE_FLEET)
+    try:
+        rt.step_once()
+        truck = rt.sim.trucks[0]
+        rt.drivers[0].planner.rejected_lot = truck.lot
+        rt.desk.observe(rt.sim, rt.drivers)
+
+        def status():
+            return rt.snapshot_payload()["meta"]["operations"]["tasks"][0]["state"]
+
+        assert status() == "Replacing load"
+        rt.drivers[0].planner.rejected_lot = None
+        rt.desk.stock["inbound"] *= 3
+        assert status() == "Inbound full"
+    finally:
+        rt.shutdown()

@@ -181,6 +181,7 @@ class TruckDriver:
             "pressure_mpa": round(st.pressure_pa/1e6, 2),
             "cargo": self.truck.handle,
             "supply": self.truck.manifest[1] if self.truck.manifest else None,
+            "replacing_load": plan.rejected_lot == self.truck.lot,
             "pickup": self.bays[0],
             "drop": self.bays[1],
             "returning": plan.phase
